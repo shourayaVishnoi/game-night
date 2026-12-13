@@ -109,8 +109,9 @@ function runHost(room, settings) {
     for (const id of ids) {
       const p = P[id]; if (!p.alive) continue;
       if ((p.nd + 2) % 4 !== p.d) p.d = p.nd;
-      p.x += DIRS[p.d][0]; p.y += DIRS[p.d][1];
-      if (p.x < 0 || p.y < 0 || p.x >= W || p.y >= H) { p.x = Math.max(0, Math.min(W - 1, p.x)); p.y = Math.max(0, Math.min(H - 1, p.y)); kill(id, null); continue; }
+      const nx = p.x + DIRS[p.d][0], ny = p.y + DIRS[p.d][1];
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue; // the edge is a safe wall: wait there until the player turns
+      p.x = nx; p.y = ny;
       heads[id] = p.y * W + p.x;
     }
     // trail hits
@@ -262,7 +263,7 @@ function runClient(room, root) {
     const el = document.createElement('div');
     el.innerHTML = by
       ? `<b style="color:${color(by)}">${esc(name(by))}</b> cut <b style="color:${color(victim)}">${esc(name(victim))}</b>`
-      : `<b style="color:${color(victim)}">${esc(name(victim))}</b> crashed`;
+      : `<b style="color:${color(victim)}">${esc(name(victim))}</b> was knocked out`;
     $('.nt-feed').prepend(el);
     setTimeout(() => el.remove(), 4000);
   }

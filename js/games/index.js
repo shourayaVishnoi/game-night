@@ -29,7 +29,7 @@ export const GAMES = [
     art: 'linear-gradient(135deg, #b6ff3b 0%, #0e4a3a 71.4%)', icon: '/img/icons/turf.svg',
     blurb: 'Trail light across the grid, loop back home and claim the biggest turf.',
     players: '2–8 players', mins: '5 min',
-    howto: 'Leave your zone to draw a light trail, then loop back to claim everything inside. If someone crosses your trail before you get home, you are out. Biggest territory when the timer ends wins. Map size changes the arena.',
+    howto: 'Leave your zone to draw a light trail, then loop back to claim everything inside. If someone crosses your trail before you get home, you are out. The edge of the map is safe, it just stops you until you turn. Biggest territory when the timer ends wins. Map size changes the arena.',
   }),
   card({
     ...racer,
