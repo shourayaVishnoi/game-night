@@ -30,6 +30,7 @@ Live: https://game-night-xi.vercel.app
 | Neon Archery (1–10 players) | Playable |
 | Brawl Ball (2 teams, 2–10 players) | Playable |
 | Stick Brawl (2–4 players, melee weapons) | Playable |
+- **Ring Rumble**: wrestling for 2–4. Strikes, grapples, submissions, corner dives, signatures and finishers. Win by pinfall or tap-out.
 
 ## Run locally
 ```

@@ -17,6 +17,7 @@ import snakes from './snakes.js';
 import darts, { MODES as DART_MODES } from './darts.js';
 import archery from './archery.js';
 import brawlball, { BRAWLERS, BRAWLER_IDS, drawBrawlerIcon } from './brawlball.js';
+import wrestling, { STYLES as RR_STYLES, STYLE_IDS as RR_IDS, drawStyleIcon } from './wrestling.js';
 import stickman, { WEAPONS as MELEE, WEAPON_IDS as MELEE_IDS, STAGES as SB_STAGES, drawWeaponIcon as drawMelee } from './stickman.js';
 import { TRACKS, buildTrack, ROAD } from './tracks.js';
 import { CAR_STYLES, drawCar } from './cars.js';
@@ -173,6 +174,18 @@ export const GAMES = [
       hide: ['time', 'map'], labels: { rounds: 'BEST OF' },
       host: [{ key: 'stage', label: 'STAGE', def: 'rooftop', choices: Object.entries(SB_STAGES).map(([id, s]) => ({ id, name: s.name })) }],
       player: [{ key: 'weapon', label: 'YOUR WEAPON', def: 'sword', choices: MELEE_IDS.map((id) => ({ id, name: MELEE[id].name })), draw: drawMelee, w: 84, h: 48 }],
+    },
+  }),
+  card({
+    ...wrestling,
+    id: 'wrestling', name: 'Ring Rumble', category: 'WRESTLING · 2–4 PLAYERS', accent: 'violet',
+    art: 'linear-gradient(135deg, #7b2cff 0%, #ff2bd6 55%, #1b1d6b 100%)', icon: '/img/icons/wrestling.svg',
+    blurb: 'Strikes, grapples, high-flyers and finishers. Pin or make them tap.',
+    players: '2–4 players', mins: '5 min',
+    howto: 'Pick a wrestler style. J punches, K kicks, L locks up. In a grapple: J suplex, K slam, L Irish whip, E signature (half momentum) or finisher (full). Climb a corner with W and dive with J. Pin a downed rival with P for a three count, or press L on them for a submission. Mash J to kick out or escape. Last one standing, by pin or tap-out, wins.',
+    lobbyOpts: {
+      hide: ['rounds', 'time', 'map'],
+      player: [{ key: 'wrestler', label: 'YOUR WRESTLER', def: 'titan', choices: RR_IDS.map((id) => ({ id, name: RR_STYLES[id].name, sub: RR_STYLES[id].role })), draw: drawStyleIcon, w: 64, h: 72 }],
     },
   }),
 ];
