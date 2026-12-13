@@ -29,6 +29,7 @@ Live: https://game-night-xi.vercel.app
 | Neon Darts (2 players) | Playable |
 | Neon Archery (1–10 players) | Playable |
 | Brawl Ball (2 teams, 2–10 players) | Playable |
+| Stick Brawl (2–4 players, melee weapons) | Playable |
 
 ## Run locally
 ```

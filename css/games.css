@@ -231,3 +231,14 @@
 .bb-super i { position: absolute; inset: 0 auto 0 0; background: var(--amber); }
 .bb-super span { position: absolute; inset: 0; display: grid; place-items: center; font: 700 9px var(--display); letter-spacing: 1px; color: #07061a; }
 .bb-super.full { box-shadow: 0 0 14px var(--amber); animation: luPulse .5s alternate infinite; }
+/* ---------- Stick Brawl ---------- */
+.sb-bars { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; gap: 10px; justify-content: center; pointer-events: none; }
+.sb-bar { --c: #fff; flex: 0 1 240px; display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 8px 12px; border-radius: 12px; background: rgba(7, 6, 26, .82); border: 1.5px solid var(--c); }
+.sb-bar.out { opacity: .45; }
+.sb-bar b { color: var(--c); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-bar span { grid-column: 1; font-size: 12px; color: var(--muted); }
+.sb-bar div { grid-column: 1; height: 8px; border-radius: 99px; background: #2e2865; overflow: hidden; }
+.sb-bar i { display: block; height: 100%; background: var(--c); transition: width .15s; }
+.sb-bar em { grid-column: 2; grid-row: 1 / 4; align-self: center; font: 900 24px var(--display); font-style: normal; }
+.sb-banner { top: 40%; font-size: 26px; }
+.sb-banner:empty { display: none; }

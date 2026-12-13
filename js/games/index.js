@@ -17,6 +17,7 @@ import snakes from './snakes.js';
 import darts, { MODES as DART_MODES } from './darts.js';
 import archery from './archery.js';
 import brawlball, { BRAWLERS, BRAWLER_IDS, drawBrawlerIcon } from './brawlball.js';
+import stickman, { WEAPONS as MELEE, WEAPON_IDS as MELEE_IDS, STAGES as SB_STAGES, drawWeaponIcon as drawMelee } from './stickman.js';
 import { TRACKS, buildTrack, ROAD } from './tracks.js';
 import { CAR_STYLES, drawCar } from './cars.js';
 import { MAPS, WEAPONS, PRIMARIES, SECONDARIES, THROWABLES, THROW_IDS, drawWeaponIcon, drawMapPreview } from './arena-data.js';
@@ -159,6 +160,19 @@ export const GAMES = [
       hide: ['rounds', 'map'], labels: { time: 'MATCH TIME' }, fmt: { time: (v) => ({ 60: '2 min', 90: '3 min', 120: '4 min' })[v] || v },
       host: [{ key: 'goals', label: 'GOALS TO WIN', def: '2', choices: ['1', '2', '3', '5'].map((v) => ({ id: v, name: v + (v === '1' ? ' goal' : ' goals') })) }],
       player: [{ key: 'brawler', label: 'YOUR BRAWLER', def: 'blitz', choices: BRAWLER_IDS.map((id) => ({ id, name: BRAWLERS[id].name, sub: BRAWLERS[id].role })), draw: drawBrawlerIcon, w: 64, h: 56 }],
+    },
+  }),
+  card({
+    ...stickman,
+    id: 'stickman', name: 'Stick Brawl', category: 'FIGHTING · 2–4 PLAYERS', accent: 'magenta',
+    art: 'linear-gradient(135deg, #ff2bd6 0%, #1b1d6b 71.4%)', icon: '/img/icons/stickman.svg',
+    blurb: 'Stickmen, melee weapons, floating rooftops. Last one standing wins.',
+    players: '2–4 players', mins: '5 min',
+    howto: 'Pick a weapon and fight on floating platforms. J or click for a light attack, K or right click for a heavy attack that breaks blocks, L or Shift to block. Jump twice to recover. Every hit lowers your health, and lower health means you fly further, so finish rivals off or knock them off the stage. Last one standing wins the round.',
+    lobbyOpts: {
+      hide: ['time', 'map'], labels: { rounds: 'BEST OF' },
+      host: [{ key: 'stage', label: 'STAGE', def: 'rooftop', choices: Object.entries(SB_STAGES).map(([id, s]) => ({ id, name: s.name })) }],
+      player: [{ key: 'weapon', label: 'YOUR WEAPON', def: 'sword', choices: MELEE_IDS.map((id) => ({ id, name: MELEE[id].name })), draw: drawMelee, w: 84, h: 48 }],
     },
   }),
 ];
