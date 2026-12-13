@@ -205,6 +205,17 @@ h1 { margin: 24px 0 16px; font: 900 clamp(40px, 5vw, 68px)/1.12 var(--display); 
 
 .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 50; padding: 12px 20px; border-radius: 12px; background: var(--panel); border: 1.5px solid var(--cyan); box-shadow: 0 0 24px #00f0ff55; font-weight: 600; }
 
+/* custom words (Sketch Showdown) */
+.custom-words { display: flex; flex-direction: column; gap: 8px; padding: 16px 20px; background: var(--bg); border: 1px solid var(--border); border-radius: 14px; }
+.cw-head { display: flex; justify-content: space-between; align-items: center; }
+.cw-head .field-label { margin: 0; color: var(--magenta); }
+#cw-input { width: 100%; resize: vertical; min-height: 64px; padding: 10px 12px; background: var(--panel); color: var(--text); border: 1.5px solid var(--border); border-radius: 10px; font: 500 15px var(--ui); outline: none; }
+#cw-input:focus { border-color: var(--magenta); box-shadow: 0 0 10px #ff2bd640; }
+#cw-readonly { margin: 0; font-size: 14px; }
+.cw-only { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; cursor: pointer; }
+.cw-only input { accent-color: var(--magenta); width: 16px; height: 16px; }
+.cw-only:has(input:disabled) { opacity: .55; cursor: default; }
+
 /* While a game runs, the game takes the full width (players and chat live inside it). */
 .in-game .sidebar { display: none; }
 .in-game .room { padding-top: 16px; }

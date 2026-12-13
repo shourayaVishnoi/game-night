@@ -123,6 +123,15 @@
           <div class="setting"><span class="field-label">ROUND TIME</span><div class="segment" data-key="time"></div></div>
           <div class="setting"><span class="field-label">MAP SIZE</span><div class="segment" data-key="map"></div></div>
         </div>
+        <div id="custom-words" class="custom-words hidden">
+          <div class="cw-head">
+            <span class="field-label">CUSTOM WORDS</span>
+            <span id="cw-count" class="muted"></span>
+          </div>
+          <textarea id="cw-input" rows="3" maxlength="4000" placeholder="Add your own words, separated by commas. e.g. dad's car, office chair, flying taco"></textarea>
+          <p id="cw-readonly" class="muted hidden"></p>
+          <label class="cw-only"><input type="checkbox" id="cw-only"> Use only custom words <span class="muted">(needs at least 3)</span></label>
+        </div>
         <div id="howto" class="howto"><span class="howto-title"></span><p></p></div>
         <div class="warmup-row">
           <span class="muted">Waiting for friends? Bounce around in the warm-up.</span>

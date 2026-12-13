@@ -1,5 +1,6 @@
 import { Room, COLORS, AVATAR_END } from './net.js';
 import { GAMES, WARMUP, gameById } from './games/index.js';
+import { parseCustom } from './games/words.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -26,7 +27,7 @@ const fmt = { rounds: (v) => v, time: (v) => v + 's', map: (v) => v };
 let room = null;
 let activeGame = null;      // { id, instance }
 let pendingPick = null;     // game picked from the home page before the room exists
-let lobby = { selected: 'sketch', settings: { rounds: 5, time: 90, map: 'M' }, ready: {} };
+let lobby = { selected: 'sketch', settings: { rounds: 5, time: 90, map: 'M' }, ready: {}, custom: [], customOnly: false };
 
 /* =================== HOME =================== */
 const nameInput = $('name-input');
@@ -72,6 +73,9 @@ async function createRoom() {
   try {
     await room.host(name);
     if (pendingPick) lobby.selected = pendingPick;
+    const saved = localStorage.getItem('gn-custom') || '';
+    lobby.custom = parseCustom(saved); lobby.customOnly = !!localStorage.getItem('gn-custom-only');
+    $('cw-input').value = saved;
     enterRoom();
   } catch (e) { $('home-error').textContent = 'Could not create a room: ' + (e.type || e.message); room = null; }
   setBusy(false);
@@ -119,6 +123,11 @@ function wireRoom() {
     const fromHost = from === room.myId;
     if (msg.t === 'ready') { lobby.ready[from] = !!msg.v; pushLobby(); }
     if (msg.t === 'pick' && fromHost && gameById(msg.id)) { lobby.selected = msg.id; pushLobby(); }
+    if (msg.t === 'custom' && fromHost) {
+      lobby.custom = parseCustom(msg.text); lobby.customOnly = !!msg.only;
+      try { localStorage.setItem('gn-custom', msg.text); localStorage.setItem('gn-custom-only', msg.only ? '1' : ''); } catch {}
+      pushLobby();
+    }
     if (msg.t === 'set' && fromHost && SETTINGS[msg.key] && SETTINGS[msg.key].includes(msg.val)) { lobby.settings[msg.key] = msg.val; pushLobby(); }
   });
 }
@@ -185,11 +194,28 @@ function renderLobby() {
   $('howto').className = `howto accent-${sel.accent}`;
   $('howto').querySelector('.howto-title').textContent = `HOW TO PLAY · ${sel.name.toUpperCase()}`;
   $('howto').querySelector('p').textContent = sel.howto;
+  renderCustomWords(sel);
   $('warmup-btn').disabled = !isHost;
   $('warmup-btn').textContent = isHost ? 'PLAY WARM-UP' : 'HOST STARTS WARM-UP';
   renderPlayers();
   renderStatus();
 }
+
+function renderCustomWords(sel) {
+  const box = $('custom-words');
+  box.classList.toggle('hidden', sel.id !== 'sketch');
+  const n = (lobby.custom || []).length;
+  $('cw-count').textContent = n ? `${n} word${n === 1 ? '' : 's'}` : '';
+  $('cw-input').classList.toggle('hidden', !room.isHost);
+  $('cw-readonly').classList.toggle('hidden', room.isHost);
+  $('cw-readonly').textContent = n ? `The host added: ${lobby.custom.slice(0, 40).join(', ')}${n > 40 ? '…' : ''}` : 'The host can add custom words here.';
+  $('cw-only').disabled = !room.isHost || n < 3;
+  $('cw-only').checked = !!lobby.customOnly && n >= 3;
+}
+let cwTimer;
+const sendCustom = () => room && room.isHost && room.send({ t: 'custom', text: $('cw-input').value, only: $('cw-only').checked });
+$('cw-input').addEventListener('input', () => { clearTimeout(cwTimer); cwTimer = setTimeout(sendCustom, 400); });
+$('cw-only').addEventListener('change', sendCustom);
 
 function renderStatus() {
   if (!room) return;
@@ -240,7 +266,7 @@ function startGame(id) {
   $('game-area').classList.remove('hidden');
   $('game-title').textContent = g.name;
   document.body.classList.add('in-game');
-  activeGame = { id, instance: g.start({ room, root: $('game-root'), players: room.players, settings: lobby.settings }) };
+  activeGame = { id, instance: g.start({ room, root: $('game-root'), players: room.players, settings: { ...lobby.settings, custom: lobby.custom || [], customOnly: !!lobby.customOnly } }) };
 }
 function stopGame() {
   if (activeGame) { activeGame.instance.stop(); activeGame = null; }

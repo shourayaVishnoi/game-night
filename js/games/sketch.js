@@ -37,6 +37,7 @@ export default {
 function runHost(room, settings) {
   const rounds = settings?.rounds || 3;
   const drawMs = (settings?.time || 90) * 1000;
+  const custom = settings?.custom || [], customOnly = !!settings?.customOnly;
   const s = {
     phase: 'starting', round: 1, rounds, drawer: null, word: '', choices: [], revealed: new Set(),
     scores: {}, turnPts: {}, guessed: [], order: [], turnIdx: -1, used: new Set(), ops: [], deadline: 0, total: 0,
@@ -48,7 +49,7 @@ function runHost(room, settings) {
   const ids = () => Object.keys(room.players);
   for (const id of ids()) s.scores[id] = 0;
 
-  const hint = () => [...s.word].map((ch, i) => (ch === ' ' || s.revealed.has(i) ? ch : '_')).join('');
+  const hint = () => [...s.word].map((ch, i) => (!/[a-z0-9]/i.test(ch) || s.revealed.has(i) ? ch : '_')).join('');
   const publicState = () => ({
     t: 'sk-state', phase: s.phase, round: s.round, rounds: s.rounds, drawer: s.drawer,
     hint: s.phase === 'drawing' ? hint() : '', left: Math.max(0, s.deadline - Date.now()), total: s.total,
@@ -71,7 +72,7 @@ function runHost(room, settings) {
     if (!room.players[s.drawer]) return nextTurn();
     s.word = ''; s.revealed = new Set(); s.guessed = []; s.turnPts = {}; s.ops = [];
     room.broadcast({ t: 'sk-ops', ops: [] });
-    s.choices = pickWords(3, s.used);
+    s.choices = pickWords(3, s.used, custom, customOnly);
     s.phase = 'choosing'; s.total = CHOOSE_MS; s.deadline = Date.now() + CHOOSE_MS;
     push();
     room.sendTo(s.drawer, { t: 'sk-choices', words: s.choices });
@@ -87,7 +88,7 @@ function runHost(room, settings) {
     tellWord(s.drawer);
     push();
     // Reveal letters as hints at 50% and 75% of the time.
-    const letters = [...s.word].map((c, k) => (c === ' ' ? -1 : k)).filter((k) => k >= 0);
+    const letters = [...s.word].map((c, k) => (/[a-z0-9]/i.test(c) ? k : -1)).filter((k) => k >= 0);
     const hints = s.word.length > 3 ? (s.word.length > 6 ? 2 : 1) : 0;
     [0.5, 0.75].slice(0, hints).forEach((f) => later(drawMs * f, () => {
       const hidden = letters.filter((k) => !s.revealed.has(k));
@@ -398,7 +399,7 @@ function runClient(room, root) {
     if (st.phase === 'drawing') {
       if (known) { label.textContent = st.drawer === room.myId ? 'DRAW THIS' : 'YOU GOT IT'; hintEl.textContent = myWord.toUpperCase(); hintEl.classList.add('known'); }
       else { label.textContent = 'GUESS THIS'; hintEl.textContent = st.hint.split('').join(' ').toUpperCase(); hintEl.classList.remove('known'); }
-      len.textContent = st.hint.replace(/ /g, '').length + ' letters';
+      len.textContent = (st.hint.match(/[a-z0-9_]/gi) || []).length + ' letters';
     } else if (st.phase === 'choosing') {
       label.textContent = 'WAITING'; hintEl.textContent = '…'; hintEl.classList.remove('known'); len.textContent = '';
     } else { label.textContent = st.phase === 'over' ? 'GAME OVER' : 'THE WORD WAS'; hintEl.textContent = (st.word || '').toUpperCase(); hintEl.classList.add('known'); len.textContent = ''; }
