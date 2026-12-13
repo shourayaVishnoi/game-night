@@ -9,6 +9,8 @@
 import warmup from './warmup.js';
 import sketch from './sketch.js';
 import turf from './turf.js';
+import racer from './racer.js';
+import blaster from './blaster.js';
 
 const card = (o) => ({ ready: false, minPlayers: 2, ...o });
 
@@ -30,18 +32,20 @@ export const GAMES = [
     howto: 'Leave your zone to draw a light trail, then loop back to claim everything inside. If someone crosses your trail before you get home, you are out. Biggest territory when the timer ends wins. Map size changes the arena.',
   }),
   card({
+    ...racer,
     id: 'racer', name: 'Turbo Rush', category: 'CAR RACING', accent: 'amber',
     art: 'linear-gradient(135deg, #ffb020 0%, #5a1a3a 71.4%)', icon: '/img/icons/turbo.svg',
     blurb: 'Drift through neon tracks, grab boosts and cross the line first.',
     players: '2–6 players', mins: '4 min',
-    howto: 'Steer with the arrow keys or WASD. Hit boost pads for speed, cut corners where you can, and finish the laps first.',
+    howto: 'W / up to accelerate, S / down to brake, A D / left right to steer, Space to drift. Amber pads give a boost and the grass slows you down. Rounds sets the number of laps and map size picks the track.',
   }),
   card({
+    ...blaster,
     id: 'blaster', name: 'Blast Arena', category: 'ARENA SHOOTER', accent: 'cyan',
     art: 'linear-gradient(135deg, #00f0ff 0%, #1b1d6b 71.4%)', icon: '/img/icons/blast.svg',
     blurb: 'Top-down blaster battles. Dodge, aim and be the last one glowing.',
     players: '2–8 players', mins: '6 min',
-    howto: 'Move with WASD, aim with the mouse and click to fire. Grab power-ups, dodge shots and be the last player standing to win the round.',
+    howto: 'Move with WASD, aim with the mouse and click or hold to fire. Grab health and rapid-fire pickups, use the walls for cover, and be the last one standing to win the round. Most round wins takes the match.',
   }),
 ];
 

@@ -21,8 +21,8 @@ Live: https://game-night-xi.vercel.app
 | Bumper Warm-up | Playable |
 | Sketch Showdown (draw & guess) | Playable |
 | Neon Turf (territory capture) | Playable |
-| Turbo Rush (racing) | Coming soon |
-| Blast Arena (top-down shooter) | Coming soon |
+| Turbo Rush (racing) | Playable |
+| Blast Arena (top-down shooter) | Playable |
 
 ## Run locally
 ```
