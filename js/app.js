@@ -203,14 +203,16 @@ function renderStatus() {
   let text = `${readyCount} of ${total} ready`;
   if (total === 1) text = 'Just you so far · invite some friends';
   else if (!allReady) text += ` · waiting on ${waiting.slice(0, 2).join(', ')}${waiting.length > 2 ? ` +${waiting.length - 2}` : ''}`;
+  const needMore = sel.ready && total < (sel.minPlayers || 1);
   if (!sel.ready) text += ` · ${sel.name} is coming soon`;
+  else if (needMore) text = `${sel.name} needs at least ${sel.minPlayers} players · invite a friend`;
   $('status-text').textContent = text;
   $('status-dot').classList.toggle('go', allReady && total > 1);
 
   const btn = $('start-btn');
   if (room.isHost) {
-    btn.textContent = sel.ready ? 'START GAME' : 'COMING SOON';
-    btn.disabled = !sel.ready;
+    btn.textContent = !sel.ready ? 'COMING SOON' : needMore ? `NEED ${sel.minPlayers} PLAYERS` : 'START GAME';
+    btn.disabled = !sel.ready || needMore;
   } else {
     const me = !!lobby.ready[room.myId];
     btn.textContent = me ? 'READY ✓' : 'READY UP';
@@ -221,7 +223,7 @@ function renderStatus() {
 $('start-btn').addEventListener('click', () => {
   if (room.isHost) {
     const sel = gameById(lobby.selected);
-    if (sel && sel.ready) room.broadcast({ t: 'game', id: sel.id });
+    if (sel && sel.ready && Object.keys(room.players).length >= (sel.minPlayers || 1)) room.broadcast({ t: 'game', id: sel.id });
   } else {
     room.send({ t: 'ready', v: !lobby.ready[room.myId] });
   }
@@ -237,12 +239,14 @@ function startGame(id) {
   $('picker').classList.add('hidden');
   $('game-area').classList.remove('hidden');
   $('game-title').textContent = g.name;
+  document.body.classList.add('in-game');
   activeGame = { id, instance: g.start({ room, root: $('game-root'), players: room.players, settings: lobby.settings }) };
 }
 function stopGame() {
   if (activeGame) { activeGame.instance.stop(); activeGame = null; }
   $('game-area').classList.add('hidden');
   $('picker').classList.remove('hidden');
+  document.body.classList.remove('in-game');
 }
 
 async function copyInvite() {

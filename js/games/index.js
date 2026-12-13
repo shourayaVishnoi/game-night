@@ -7,11 +7,13 @@
 // The four arcade games carry the card data from the Figma design
 // (category label, accent colour, art gradient, icon, player counts, how to play).
 import warmup from './warmup.js';
+import sketch from './sketch.js';
 
-const card = (o) => ({ ready: false, ...o });
+const card = (o) => ({ ready: false, minPlayers: 2, ...o });
 
 export const GAMES = [
   card({
+    ...sketch,
     id: 'sketch', name: 'Sketch Showdown', category: 'DRAW & GUESS', accent: 'magenta',
     art: 'linear-gradient(135deg, #ff2bd6 0%, #3a0f6b 71.4%)', icon: '/img/icons/sketch.svg',
     blurb: 'One player draws a secret word while everyone races to guess it in chat.',

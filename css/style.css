@@ -205,6 +205,10 @@ h1 { margin: 24px 0 16px; font: 900 clamp(40px, 5vw, 68px)/1.12 var(--display); 
 
 .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 50; padding: 12px 20px; border-radius: 12px; background: var(--panel); border: 1.5px solid var(--cyan); box-shadow: 0 0 24px #00f0ff55; font-weight: 600; }
 
+/* While a game runs, the game takes the full width (players and chat live inside it). */
+.in-game .sidebar { display: none; }
+.in-game .room { padding-top: 16px; }
+
 /* ---------- per-game accents (after components so they win) ---------- */
 .accent-magenta { --accent: var(--magenta); }
 .accent-lime { --accent: var(--lime); }

@@ -19,7 +19,7 @@ Live: https://game-night-xi.vercel.app
 | Game | Status |
 | --- | --- |
 | Bumper Warm-up | Playable |
-| Sketch Showdown (draw & guess) | Coming soon |
+| Sketch Showdown (draw & guess) | Playable |
 | Neon Turf (territory capture) | Coming soon |
 | Turbo Rush (racing) | Coming soon |
 | Blast Arena (top-down shooter) | Coming soon |
