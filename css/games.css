@@ -1,0 +1,27 @@
+/* Shared arena HUD styles for Neon Turf, Turbo Rush and Blast Arena */
+.nt, .tr, .ba { display: flex; flex-direction: column; gap: 10px; }
+.nt-wrap, .arena-wrap { position: relative; border-radius: 14px; overflow: hidden; border: 1.5px solid var(--border); max-width: calc((100vh - 230px) * 1.6); margin: 0 auto; width: 100%; }
+.nt-wrap canvas, .arena-wrap canvas { display: block; width: 100%; height: auto; border: 0 !important; border-radius: 0 !important; touch-action: none; }
+.nt-hud, .hud-tl { position: absolute; top: 12px; left: 12px; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+.nt-timer, .hud-pill { align-self: flex-start; padding: 6px 12px; border-radius: 10px; background: rgba(7, 6, 26, .78); border: 1px solid var(--border); font: 900 16px var(--display); letter-spacing: 1px; }
+.nt-timer.low, .hud-pill.low { color: var(--magenta); border-color: var(--magenta); }
+.nt-board, .hud-board { list-style: none; margin: 0; padding: 8px 10px; border-radius: 10px; background: rgba(7, 6, 26, .78); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 3px; min-width: 190px; font-size: 14px; }
+.nt-board li, .hud-board li { display: flex; gap: 8px; align-items: center; }
+.nt-board li span, .hud-board li span { color: var(--muted); width: 14px; font-weight: 700; }
+.nt-board li b, .hud-board li b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nt-board li em, .hud-board li em { font-style: normal; font-weight: 700; }
+.nt-board li.me, .hud-board li.me { text-decoration: underline; text-decoration-color: #ffffff55; }
+.nt-me, .hud-center { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); padding: 6px 14px; border-radius: 10px; background: rgba(7, 6, 26, .78); border: 1px solid var(--border); font: 700 15px var(--display); pointer-events: none; }
+.nt-me:empty, .hud-center:empty { display: none; }
+.nt-me b { color: var(--lime); font-size: 18px; }
+.nt-me span { color: var(--amber); margin-left: 8px; }
+.nt-feed, .hud-feed { position: absolute; top: 12px; right: 12px; display: flex; flex-direction: column; gap: 4px; align-items: flex-end; pointer-events: none; font-size: 14px; }
+.nt-feed div, .hud-feed div { padding: 4px 10px; border-radius: 8px; background: rgba(7, 6, 26, .78); }
+.nt-overlay, .hud-overlay { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(7, 6, 26, .82); backdrop-filter: blur(3px); }
+.nt-card, .hud-card { text-align: center; min-width: 300px; }
+.nt-card h2, .hud-card h2 { margin: 0 0 14px; font: 900 40px var(--display); color: var(--lime); text-shadow: 0 0 20px #b6ff3b88; }
+.nt-card ul, .hud-card ul { list-style: none; padding: 0; margin: 0 0 18px; display: flex; flex-direction: column; gap: 8px; text-align: left; }
+.nt-card li, .hud-card li { display: grid; grid-template-columns: 34px 1fr auto; gap: 4px 10px; align-items: center; font-size: 18px; }
+.nt-card li em, .hud-card li em { font-style: normal; font-weight: 700; }
+.nt-card li small, .hud-card li small { grid-column: 2 / 4; color: var(--muted); font-size: 13px; margin-top: -4px; }
+.nt-help, .hud-help { margin: 0; text-align: center; font-size: 14px; }

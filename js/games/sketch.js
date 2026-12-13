@@ -27,8 +27,8 @@ export default {
   minPlayers: 2,
   start({ room, root, settings }) {
     const cleanups = [];
+    cleanups.push(runClient(room, root)); // client first so it hears the host's first snapshot
     if (room.isHost) cleanups.push(runHost(room, settings));
-    cleanups.push(runClient(room, root));
     return { stop() { cleanups.forEach((f) => f && f()); root.innerHTML = ''; } };
   },
 };
