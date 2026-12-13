@@ -13,6 +13,10 @@ import racer from './racer.js';
 import blaster from './blaster.js';
 import { TRACKS, buildTrack, ROAD } from './tracks.js';
 import { CAR_STYLES, drawCar } from './cars.js';
+import { MAPS, WEAPONS, PRIMARIES, SECONDARIES, THROWABLES, THROW_IDS, drawWeaponIcon, drawMapPreview } from './arena-data.js';
+const gunChoices = (ids) => ids.map((id) => ({ id, name: WEAPONS[id].name, sub: WEAPONS[id].kind }));
+const drawGun = (cv, id) => drawWeaponIcon(cv, WEAPONS[id].shape, WEAPONS[id].color);
+const drawThrow = (cv, id) => drawWeaponIcon(cv, THROWABLES[id].shape, THROWABLES[id].color);
 
 // Mini preview of a track's road, drawn into a small canvas.
 function drawTrackPreview(cv, id) {
@@ -66,11 +70,23 @@ export const GAMES = [
   }),
   card({
     ...blaster,
-    id: 'blaster', name: 'Blast Arena', category: 'ARENA SHOOTER', accent: 'cyan',
+    id: 'blaster', name: 'Blast Arena', category: 'FPS SHOOTER', accent: 'cyan',
     art: 'linear-gradient(135deg, #00f0ff 0%, #1b1d6b 71.4%)', icon: '/img/icons/blast.svg',
-    blurb: 'Top-down blaster battles. Dodge, aim and be the last one glowing.',
-    players: '2–8 players', mins: '6 min',
-    howto: 'Move with WASD, aim with the mouse and click or hold to fire. Grab health and rapid-fire pickups, use the walls for cover, and be the last one standing to win the round. Most round wins takes the match.',
+    blurb: 'First-person neon shootouts. Pick your guns and grenades, first to the kill limit wins.',
+    players: '2–10 players', mins: '5 min',
+    howto: 'First-person free-for-all. Click to lock the mouse, WASD to move, Space to jump, Shift to crouch. Click to shoot, right click to aim or scope, R to reload, 1 and 2 to swap guns, G to throw. Headshots hit harder and health regenerates if you stay out of fire. First to the kill limit, or most kills when time runs out, wins.',
+    lobbyOpts: {
+      hide: ['rounds', 'map'], labels: { time: 'MATCH TIME' }, fmt: { time: (v) => ({ 60: '3 min', 90: '5 min', 120: '8 min' })[v] || v },
+      host: [
+        { key: 'arena', label: 'MAP', def: 'yard', choices: MAPS.map((m) => ({ id: m.id, name: m.name, sub: m.blurb })), draw: drawMapPreview, w: 96, h: 72 },
+        { key: 'kills', label: 'KILLS TO WIN', def: '20', choices: ['10', '20', '30'].map((v) => ({ id: v, name: v + ' kills' })) },
+      ],
+      player: [
+        { key: 'primary', label: 'PRIMARY GUN', def: 'ar', choices: gunChoices(PRIMARIES), draw: drawGun, w: 96, h: 44 },
+        { key: 'secondary', label: 'SIDEARM', def: 'pistol', choices: gunChoices(SECONDARIES), draw: drawGun, w: 72, h: 44 },
+        { key: 'throwable', label: 'GRENADE / BOMB', def: 'frag', choices: THROW_IDS.map((id) => ({ id, name: THROWABLES[id].name })), draw: drawThrow, w: 56, h: 44 },
+      ],
+    },
   }),
 ];
 

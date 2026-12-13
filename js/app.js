@@ -190,8 +190,9 @@ function renderLobby() {
 
   document.querySelectorAll('.segment').forEach((seg) => {
     const key = seg.dataset.key;
+    const f = (sel.lobbyOpts && sel.lobbyOpts.fmt && sel.lobbyOpts.fmt[key]) || fmt[key];
     seg.innerHTML = SETTINGS[key].map((v) =>
-      `<button data-val="${v}" class="${lobby.settings[key] === v ? 'on' : ''}" ${isHost ? '' : 'disabled'}>${fmt[key](v)}</button>`).join('');
+      `<button data-val="${v}" class="${lobby.settings[key] === v ? 'on' : ''}" ${isHost ? '' : 'disabled'}>${f(v)}</button>`).join('');
     seg.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
       const raw = b.dataset.val; room.send({ t: 'set', key, val: isNaN(+raw) ? raw : +raw });
     }));

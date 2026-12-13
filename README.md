@@ -22,7 +22,7 @@ Live: https://game-night-xi.vercel.app
 | Sketch Showdown (draw & guess) | Playable |
 | Neon Turf (territory capture) | Playable |
 | Turbo Rush (racing) | Playable |
-| Blast Arena (top-down shooter) | Playable |
+| Blast Arena (first-person shooter, three.js) | Playable |
 
 ## Run locally
 ```

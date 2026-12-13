@@ -1,25 +1,17 @@
-// Blast Arena: top-down arena shooter, last one standing wins the round.
-// Each player moves their own ship locally; the host owns bullets, damage,
-// pickups and the round flow.
+// Blast Arena: first-person arena shooter (free-for-all).
+// Each player moves and aims on their own machine and reports hits; the host owns
+// health, kills, respawns, grenades and the match clock. Rendering uses three.js,
+// loaded only when the game starts.
+import {
+  PHYS, HP, RESPAWN_MS, WEAPONS, THROWABLES, loadoutOf, dmgAt, maxShotDmg, mapById, pickSpawn,
+  moveBody, stepProj, rayMap, rayBox, playerBoxes, blastDmg, freeAt,
+} from './arena-data.js';
 
-const VW = 960, VH = 600;
-const SIZES = { S: [1400, 900], M: [1800, 1150], L: [2300, 1500] };
-const R = 18, SPEED = 270, BULLET_V = 950, DMG = 20, FIRE_MS = 260, RAPID_MS = 100;
-const SEND_MS = 50, SIM_MS = 33;
+const SEND_MS = 50;
+const MATCH_SECS = { 60: 180, 90: 300, 120: 480 };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
-function makeWalls(W, H) {
-  // symmetric neon cover blocks
-  const w = [];
-  const add = (x, y, ww, hh) => { w.push([x, y, ww, hh]); w.push([W - x - ww, y, ww, hh]); w.push([x, H - y - hh, ww, hh]); w.push([W - x - ww, H - y - hh, ww, hh]); };
-  add(W * 0.18, H * 0.2, 160, 34);
-  add(W * 0.18, H * 0.2, 34, 140);
-  add(W * 0.38, H * 0.12, 34, 120);
-  add(W * 0.3, H * 0.4, 120, 34);
-  w.push([W / 2 - 90, H / 2 - 17, 180, 34], [W / 2 - 17, H / 2 - 90, 34, 180]);
-  return w;
-}
-const hitWall = (walls, x, y, r) => walls.some(([wx, wy, ww, wh]) => x + r > wx && x - r < wx + ww && y + r > wy && y - r < wy + wh);
+const NEON = { cyan: '#00f0ff', magenta: '#ff2bd6', lime: '#b6ff3b', amber: '#ffb020', violet: '#7b2cff' };
+const fmtClock = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
 export default {
   id: 'blaster',
@@ -36,323 +28,756 @@ export default {
 
 /* ============================ HOST ============================ */
 function runHost(room, settings) {
-  const [W, H] = SIZES[settings?.map] || SIZES.M;
-  const walls = makeWalls(W, H);
-  const rounds = settings?.rounds || 3;
-  let round = 0, phase = 'countdown', phaseEnd = 0, roundWinner = null;
-  const P = {};               // id -> { x, y, a, hp, alive, rapidUntil, wins, kills, lastShot }
-  let bullets = [], pickups = [], feed = [], nextPickup = 0, bid = 0;
+  const map = mapById(settings?.arena);
+  const limit = +settings?.kills || 20;
+  const dur = (MATCH_SECS[settings?.time] || 300) * 1000;
+  const picks = settings?.picks || {};
+  const P = {};               // id -> { hp, alive, k, d, s:[x,y,z,yaw,pitch,slot,crouch], lastHit, respawnAt, streak }
+  let projs = [], pid = 0, endsAt = 0, over = false;
+  const loadouts = () => Object.fromEntries(Object.keys(room.players).map((id) => [id, loadoutOf(picks[id])]));
 
-  const spawnPoints = () => [[120, 120], [W - 120, H - 120], [W - 120, 120], [120, H - 120], [W / 2, 90], [W / 2, H - 90], [90, H / 2], [W - 90, H / 2], [W * .3, H * .5], [W * .7, H * .5]];
-
-  function startRound() {
-    round++;
-    bullets = []; pickups = []; nextPickup = Date.now() + 6000;
-    const ids = Object.keys(room.players);
-    const pts = spawnPoints().sort(() => Math.random() - 0.5);
-    const spawns = {};
-    ids.forEach((id, i) => {
-      const [x, y] = pts[i % pts.length];
-      P[id] = { wins: 0, kills: 0, ...(P[id] || {}), x, y, a: 0, hp: 100, alive: true, rapidUntil: 0, lastShot: 0 };
-      spawns[id] = [x, y];
-    });
-    phase = 'countdown'; phaseEnd = Date.now() + 3000; roundWinner = null;
-    room.broadcast({ t: 'ba-round', W, H, walls, round, rounds, spawns, countdown: 3000 });
+  const others = (id) => Object.entries(P).filter(([k, p]) => k !== id && p.alive && p.s).map(([, p]) => p.s);
+  function spawn(id) {
+    const p = P[id] || (P[id] = { k: 0, d: 0 });
+    const sp = pickSpawn(map, others(id));
+    Object.assign(p, { hp: HP, alive: true, s: [sp[0], sp[1], sp[2], sp[3], 0, 1, 0], lastHit: 0, respawnAt: 0, streak: 0, spawnAt: Date.now() });
+    room.broadcast({ t: 'ba-spawn', id, p: sp });
   }
-
-  function freeSpot() {
-    for (let k = 0; k < 50; k++) {
-      const x = 60 + Math.random() * (W - 120), y = 60 + Math.random() * (H - 120);
-      if (!hitWall(walls, x, y, 30)) return [x, y];
-    }
-    return [W / 2, H / 3];
+  function begin() {
+    over = false; projs = [];
+    for (const id of Object.keys(P)) delete P[id];
+    endsAt = Date.now() + dur;
+    room.broadcast({ t: 'ba-setup', map: map.id, limit, dur, loadouts: loadouts() });
+    for (const id of Object.keys(room.players)) spawn(id);
   }
-
-  function sim() {
-    const now = Date.now();
-    if (phase === 'countdown' && now >= phaseEnd) phase = 'fight';
-    if (phase === 'roundover' && now >= phaseEnd) {
-      if (round >= rounds) return finish();
-      startRound();
-    }
-    if (phase === 'fight') {
-      // bullets
-      const dt = SIM_MS / 1000;
-      bullets = bullets.filter((b) => {
-        for (let s = 0; s < 3; s++) {
-          b.x += b.vx * dt / 3; b.y += b.vy * dt / 3;
-          if (b.x < 0 || b.y < 0 || b.x > W || b.y > H || hitWall(walls, b.x, b.y, 3)) return false;
-          for (const [id, p] of Object.entries(P)) {
-            if (id === b.by || !p.alive || !room.players[id]) continue;
-            if ((p.x - b.x) ** 2 + (p.y - b.y) ** 2 < (R + 4) ** 2) {
-              p.hp -= DMG;
-              if (p.hp <= 0) {
-                p.hp = 0; p.alive = false;
-                if (P[b.by]) P[b.by].kills++;
-                feed.push([b.by, id]);
-              }
-              return false;
-            }
-          }
-        }
-        return now - b.t < 1500;
-      });
-      // pickups
-      if (now >= nextPickup && pickups.length < 3) {
-        const [x, y] = freeSpot();
-        pickups.push({ id: ++bid, x, y, k: Math.random() < 0.55 ? 'hp' : 'rapid' });
-        nextPickup = now + 7000;
-      }
-      pickups = pickups.filter((pk) => {
-        for (const p of Object.values(P)) {
-          if (!p.alive || (p.x - pk.x) ** 2 + (p.y - pk.y) ** 2 > 34 ** 2) continue;
-          if (pk.k === 'hp') p.hp = Math.min(100, p.hp + 40); else p.rapidUntil = now + 6000;
-          return false;
-        }
-        return true;
-      });
-      // round end
-      const alive = Object.keys(P).filter((id) => P[id].alive && room.players[id]);
-      if (Object.keys(room.players).length > 1 && alive.length <= 1) {
-        roundWinner = alive[0] || null;
-        if (roundWinner) P[roundWinner].wins++;
-        phase = 'roundover'; phaseEnd = now + 3500;
-      }
-    }
-    room.broadcast({
-      t: 'ba-state', phase, round, rounds, winner: roundWinner,
-      left: Math.max(0, phaseEnd - now),
-      ps: Object.fromEntries(Object.entries(P).filter(([id]) => room.players[id]).map(([id, p]) => [id, [Math.round(p.x), Math.round(p.y), +p.a.toFixed(2), p.hp, p.alive ? 1 : 0, p.rapidUntil > now ? 1 : 0, p.wins, p.kills]])),
-      bs: bullets.map((b) => [Math.round(b.x), Math.round(b.y)]),
-      pk: pickups.map((k) => [k.x | 0, k.y | 0, k.k]),
-      fd: feed,
-    });
-    feed = [];
+  function hurt(to, from, amount, w, head) {
+    const v = P[to];
+    if (!v || !v.alive || over || amount <= 0) return;
+    if (Date.now() - v.spawnAt < 1500) return;               // spawn protection
+    v.hp = Math.max(0, v.hp - amount); v.lastHit = Date.now();
+    room.broadcast({ t: 'ba-dmg', to, from, hp: Math.round(v.hp), at: P[from] && P[from].s ? P[from].s.slice(0, 3) : null });
+    if (v.hp > 0) return;
+    v.alive = false; v.d++; v.respawnAt = Date.now() + RESPAWN_MS; v.streak = 0;
+    const k = P[from];
+    if (k && from !== to) { k.k++; k.streak = (k.streak || 0) + 1; }
+    room.broadcast({ t: 'ba-kill', k: from, v: to, w, head: !!head, streak: k && from !== to ? k.streak : 0 });
+    if (k && from !== to && k.k >= limit) end(from);
   }
-
-  function finish() {
-    phase = 'over';
-    const rows = Object.keys(P).filter((id) => room.players[id]).map((id) => ({ id, wins: P[id].wins, kills: P[id].kills }))
-      .sort((a, b) => b.wins - a.wins || b.kills - a.kills);
-    room.broadcast({ t: 'ba-over', rows });
+  function end(winner) {
+    if (over) return;
+    over = true;
+    room.broadcast({ t: 'ba-over', winner, sc: scores() });
   }
+  const scores = () => Object.fromEntries(Object.entries(P).map(([id, p]) => [id, [p.k, p.d]]));
 
-  const timer = setInterval(() => { if (phase !== 'over') sim(); }, SIM_MS);
   const off = room.onHost((msg, from) => {
-    const p = P[from];
-    if (msg.t === 'ba-pos' && p && p.alive) { p.x = +msg.s[0]; p.y = +msg.s[1]; p.a = +msg.s[2]; }
-    if (msg.t === 'ba-fire' && p && p.alive && phase === 'fight') {
-      const now = Date.now();
-      const gap = p.rapidUntil > now ? RAPID_MS : FIRE_MS;
-      if (now - p.lastShot < gap - 30) return;
-      p.lastShot = now;
-      const a = +msg.a;
-      bullets.push({ x: p.x + Math.cos(a) * (R + 6), y: p.y + Math.sin(a) * (R + 6), vx: Math.cos(a) * BULLET_V, vy: Math.sin(a) * BULLET_V, by: from, t: now });
+    if (msg.t === 'ba-again' && from === room.myId && over) { begin(); return; }
+    if (msg.t === 'left') { delete P[from]; return; }
+    if (over) return;
+    const me = P[from];
+    if (!me) { if (room.players[from] && msg.t === 'ba-st') spawn(from); return; }
+    if (msg.t === 'ba-st' && Array.isArray(msg.s) && me.alive) me.s = msg.s.slice(0, 7).map((v) => +v || 0);
+    if (msg.t === 'ba-hit' && me.alive && P[msg.to]) {
+      const w = WEAPONS[msg.w];
+      if (w) hurt(msg.to, from, Math.min(+msg.dmg || 0, maxShotDmg(w)), msg.w, msg.head);
     }
-    if (msg.t === 'left' && P[from]) { P[from].alive = false; delete P[from]; }
-    if (msg.t === 'ba-again' && from === room.myId && phase === 'over') {
-      for (const k of Object.keys(P)) delete P[k];
-      round = 0; startRound();
+    if (msg.t === 'ba-shot' && me.alive) room.broadcast({ t: 'ba-fx', from, o: msg.o, e: msg.e, w: msg.w });
+    if (msg.t === 'ba-throw' && me.alive && THROWABLES[msg.k] && Array.isArray(msg.p) && Array.isArray(msg.v)) {
+      const T = THROWABLES[msg.k];
+      const pr = { id: ++pid, from, k: msg.k, x: +msg.p[0], y: +msg.p[1], z: +msg.p[2], vx: +msg.v[0], vy: +msg.v[1], vz: +msg.v[2], born: Date.now(), stick: !!T.stick, stuck: false, armedAt: 0 };
+      projs.push(pr);
+      room.broadcast({ t: 'ba-throw', id: pr.id, from, k: msg.k, p: [pr.x, pr.y, pr.z], v: [pr.vx, pr.vy, pr.vz] });
     }
   });
-  startRound();
-  return () => { clearInterval(timer); off(); };
+
+  let last = Date.now();
+  const tick = setInterval(() => {
+    const now = Date.now(), dt = Math.min(0.1, (now - last) / 1000); last = now;
+    if (!over && now >= endsAt) {
+      const best = Object.entries(P).sort((a, b) => b[1].k - a[1].k || a[1].d - b[1].d)[0];
+      end(best ? best[0] : null);
+    }
+    if (!over) {
+      for (const [id, p] of Object.entries(P)) {
+        if (!room.players[id]) { delete P[id]; continue; }
+        if (!p.alive && now >= p.respawnAt) spawn(id);
+        if (p.alive && p.hp < HP && now - p.lastHit > 5000) p.hp = Math.min(HP, p.hp + 25 * dt);
+      }
+      for (const pr of projs) {
+        const T = THROWABLES[pr.k];
+        const touched = stepProj(pr, dt, map.boxes);
+        if (touched && pr.stick && !pr.armedAt) pr.armedAt = now;
+        const age = (now - pr.born) / 1000;
+        const boom = (T.impact && touched) || (T.stick ? (pr.armedAt && now - pr.armedAt >= T.fuse * 1000) || age > T.maxFuse : age >= T.fuse) || age > (T.maxFuse || 6);
+        if (boom) explode(pr);
+      }
+      projs = projs.filter((p) => !p.done);
+    }
+    const pl = {};
+    for (const [id, p] of Object.entries(P)) if (p.s) pl[id] = [...p.s.map((v) => Math.round(v * 100) / 100), Math.round(p.hp), p.alive ? 1 : 0];
+    room.broadcast({ t: 'ba-state', pl, sc: scores(), left: Math.max(0, endsAt - now), lim: limit });
+  }, SEND_MS);
+
+  function explode(pr) {
+    pr.done = true;
+    const T = THROWABLES[pr.k];
+    room.broadcast({ t: 'ba-boom', id: pr.id, k: pr.k, p: [pr.x, pr.y, pr.z] });
+    for (const [id, p] of Object.entries(P)) {
+      if (!p.alive || !p.s) continue;
+      const c = [p.s[0], p.s[1] + 0.9, p.s[2]];
+      const d = Math.hypot(c[0] - pr.x, c[1] - pr.y, c[2] - pr.z);
+      let dmg = blastDmg(T, d);
+      if (dmg <= 0) continue;
+      const dir = [(c[0] - pr.x) / (d || 1), (c[1] - pr.y) / (d || 1), (c[2] - pr.z) / (d || 1)];
+      if (rayMap([pr.x, pr.y + 0.2, pr.z], dir, map.boxes, d) < d - 0.3) dmg *= 0.35;   // cover softens blasts
+      if (id === pr.from) dmg *= 0.5;
+      hurt(id, pr.from, Math.round(dmg), pr.k, false);
+    }
+  }
+
+  begin();
+  return () => { clearInterval(tick); off(); };
 }
 
 /* ============================ CLIENT ============================ */
 function runClient(room, root, settings) {
+  let dead = false;
+  const cleanups = [];
   root.innerHTML = `
-  <div class="ba">
-    <div class="arena-wrap">
-      <canvas width="${VW}" height="${VH}"></canvas>
-      <div class="hud-tl"><div class="hud-pill ba-round">ROUND 1/3</div><ol class="hud-board"></ol></div>
-      <div class="hud-center ba-alive"></div>
-      <div class="hud-feed"></div>
+  <div class="ba3">
+    <div class="ba3-wrap">
+      <div class="ba3-view"></div>
+      <div class="ba3-scope hidden"></div>
+      <div class="ba3-vignette"></div>
+      <div class="ba3-cross"><i></i><i></i><i></i><i></i></div>
+      <div class="ba3-hitmark"></div>
+      <div class="hud-tl"><div class="hud-pill ba3-clock">5:00</div><ol class="hud-board"></ol></div>
+      <div class="hud-center ba3-banner"></div>
+      <div class="hud-feed ba3-feed"></div>
       <div class="ba-hp"><span>HP</span><div><i></i></div><b>100</b></div>
-      <div class="hud-overlay hidden"></div>
+      <div class="ba3-ammo"><div class="ba3-wname"></div><div class="ba3-mag"><b>30</b><span>/ 30</span></div><div class="ba3-slots"></div></div>
+      <div class="ba3-board hidden"></div>
+      <div class="ba3-dead hidden"></div>
+      <div class="hud-overlay ba3-over hidden"></div>
+      <div class="hud-overlay ba3-click"><div class="hud-card"><h2>BLAST ARENA</h2><p class="muted">Loading the arena…</p></div></div>
     </div>
-    <p class="muted hud-help">WASD / arrows to move · aim with the mouse · click or hold to fire. Grab ✚ for health and ⚡ for rapid fire. Touch: drag on the left half to move, hold on the right half to aim and fire.</p>
+    <p class="muted hud-help">Click to lock the mouse · WASD move · Space jump · Shift or C crouch · Click shoot · Right click aim/scope · R reload · 1 / 2 or wheel switch gun · G or Q throw · Tab scores · Esc frees the mouse</p>
   </div>`;
   const $ = (s) => root.querySelector(s);
-  const canvas = $('canvas'), ctx = canvas.getContext('2d');
-  const overlay = $('.hud-overlay');
-  const cleanups = [];
+  const view = $('.ba3-view'), wrap = $('.ba3-wrap');
+  const clickCard = $('.ba3-click');
 
-  let [W, H] = SIZES[settings?.map] || SIZES.M;
-  let walls = makeWalls(W, H);
-  let st = { phase: 'countdown', ps: {}, bs: [], pk: [], round: 1, rounds: settings?.rounds || 3 };
-  let prevPs = {}, stAt = performance.now(), deadline = 0;
-  const me = { x: W / 2, y: H / 2, a: 0 };
-  let floor = null;
+  // Buffer game messages until three.js has loaded, so the first spawn isn't missed.
+  const queue = []; let handler = null;
+  const offEarly = room.on((m) => (handler ? handler(m) : queue.push(m)));
+  cleanups.push(offEarly);
+  import('/vendor/three.module.min.js').then((THREE) => { if (!dead) cleanups.push(game(THREE)); })
+    .catch((e) => { clickCard.querySelector('p').textContent = 'Could not load 3D graphics: ' + e.message; });
 
-  const color = (id) => (room.players[id] ? room.players[id].color : '#888');
-  const name = (id) => (room.players[id] ? room.players[id].name : '?');
-  const myState = () => st.ps[room.myId];
-  const alive = () => { const s = myState(); return s ? s[4] === 1 : false; };
+  function game(THREE) {
+    /* ---------- state ---------- */
+    let map = mapById(settings?.arena);
+    let loadouts = {};
+    let limit = +settings?.kills || 20;
+    let timeLeft = 0, overMsg = null;
+    const me = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, ground: true, h: PHYS.H, yaw: 0, pitch: 0, alive: false, hp: HP, crouch: false };
+    const others = {};          // id -> { t:[...], x,y,z,yaw,pitch,slot,crouch,hp,alive, obj }
+    let scores = {};
+    let recoilP = 0, slot = 1, ammo = {}, throwsLeft = 0, reloadUntil = 0, nextShot = 0, aiming = false, firing = false, recoil = 0, kickAnim = 0, bob = 0;
+    let shake = 0, hurtFlash = 0, hitFlash = 0, killedBy = null, respawnAt = 0;
+    const myLoadout = () => loadouts[room.myId] || loadoutOf((settings?.picks || {})[room.myId]);
+    const curW = () => { const l = myLoadout(); return slot === 1 ? l.primary : l.secondary; };
 
-  function buildFloor() {
-    floor = document.createElement('canvas'); floor.width = W; floor.height = H;
-    const c = floor.getContext('2d');
-    c.fillStyle = '#0c0a24'; c.fillRect(0, 0, W, H);
-    c.strokeStyle = 'rgba(0,240,255,.07)'; c.lineWidth = 1;
-    for (let x = 0; x <= W; x += 50) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke(); }
-    for (let y = 0; y <= H; y += 50) { c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); }
-    c.strokeStyle = '#00f0ff'; c.lineWidth = 6; c.shadowColor = '#00f0ff'; c.shadowBlur = 20; c.strokeRect(3, 3, W - 6, H - 6);
-    for (const [x, y, w, h] of walls) {
-      c.shadowColor = '#7b2cff'; c.shadowBlur = 18; c.fillStyle = '#1c1842'; c.fillRect(x, y, w, h);
-      c.shadowBlur = 0; c.strokeStyle = '#7b2cff'; c.lineWidth = 3; c.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3);
+    /* ---------- renderer ---------- */
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    view.appendChild(renderer.domElement);
+    const canvas = renderer.domElement;
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(78, 16 / 9, 0.05, 400);
+    camera.rotation.order = 'YXZ';
+    scene.add(camera);
+    let vmCam = null;
+    const resize = () => {
+      const w = wrap.clientWidth, h = Math.round(Math.min(w * 9 / 16, window.innerHeight - 190));
+      renderer.setSize(w, Math.max(320, h)); camera.aspect = w / Math.max(320, h); camera.updateProjectionMatrix();
+      if (vmCam) { vmCam.aspect = camera.aspect; vmCam.updateProjectionMatrix(); }
+    };
+    resize();
+    window.addEventListener('resize', resize);
+
+    /* ---------- world ---------- */
+    let world = null;
+    const texCache = {};
+    // Dark sci-fi panel with a lighter seam, tiled every 2 m.
+    function panelTexture(base, seam) {
+      const key = base + seam;
+      if (texCache[key]) return texCache[key];
+      const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+      const c = cv.getContext('2d');
+      c.fillStyle = base; c.fillRect(0, 0, 128, 128);
+      c.strokeStyle = seam; c.lineWidth = 4; c.strokeRect(2, 2, 124, 124);
+      c.globalAlpha = 0.5; c.lineWidth = 2; c.beginPath(); c.moveTo(64, 2); c.lineTo(64, 30); c.moveTo(64, 98); c.lineTo(64, 126); c.stroke();
+      c.globalAlpha = 0.25; c.fillStyle = seam; c.fillRect(12, 12, 20, 6);
+      const t = new THREE.CanvasTexture(cv);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+      return (texCache[key] = t);
     }
-  }
-  buildFloor();
-
-  /* ---------- input ---------- */
-  const keys = new Set();
-  let mouse = null, firing = false, moveTouch = null, aimTouch = null;
-  const onKey = (e) => {
-    if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
-    const k = e.key.toLowerCase();
-    if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { e.preventDefault(); e.type === 'keydown' ? keys.add(k) : keys.delete(k); }
-  };
-  window.addEventListener('keydown', onKey); window.addEventListener('keyup', onKey);
-  cleanups.push(() => { window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); });
-  const local = (e) => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) * VW / r.width, (e.clientY - r.top) * VH / r.height]; };
-  canvas.addEventListener('pointermove', (e) => {
-    const p = local(e);
-    if (e.pointerType === 'mouse') mouse = p;
-    if (moveTouch && moveTouch.id === e.pointerId) moveTouch.cur = p;
-    if (aimTouch && aimTouch.id === e.pointerId) aimTouch.cur = p;
-  });
-  canvas.addEventListener('pointerdown', (e) => {
-    canvas.setPointerCapture(e.pointerId);
-    const p = local(e);
-    if (e.pointerType === 'mouse') { mouse = p; firing = true; return; }
-    if (p[0] < VW / 2) moveTouch = { id: e.pointerId, start: p, cur: p };
-    else aimTouch = { id: e.pointerId, cur: p };
-  });
-  const up = (e) => {
-    if (e.pointerType === 'mouse') firing = false;
-    if (moveTouch && moveTouch.id === e.pointerId) moveTouch = null;
-    if (aimTouch && aimTouch.id === e.pointerId) aimTouch = null;
-  };
-  canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
-  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-
-  /* ---------- network ---------- */
-  cleanups.push(room.on((msg) => {
-    if (msg.t === 'ba-round') {
-      W = msg.W; H = msg.H; walls = msg.walls; buildFloor();
-      const s = msg.spawns[room.myId]; if (s) { me.x = s[0]; me.y = s[1]; }
-      overlay.classList.add('hidden');
+    // Scale box UVs so the panel texture tiles at a fixed world size.
+    function tileUVs(g, w, h, d) {
+      const uv = g.attributes.uv, dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+      for (let f = 0; f < 6; f++) for (let i = 0; i < 4; i++) {
+        const k = f * 4 + i; uv.setXY(k, uv.getX(k) * dims[f][0] / 2, uv.getY(k) * dims[f][1] / 2);
+      }
+      uv.needsUpdate = true;
     }
-    if (msg.t === 'ba-state') {
-      prevPs = st.ps; st = msg; stAt = performance.now(); deadline = performance.now() + msg.left;
-      for (const [by, v] of msg.fd) feedLine(by, v);
+    function buildWorld() {
+      if (world) { scene.remove(world); world.traverse((o) => { o.geometry && o.geometry.dispose(); }); }
+      world = new THREE.Group();
+      scene.background = new THREE.Color('#07061a');
+      scene.fog = new THREE.Fog(map.sky, 30, 120);
+      world.add(new THREE.HemisphereLight('#a49cff', '#1a1440', 0.9));
+      const sun = new THREE.DirectionalLight('#ffffff', 1.1); sun.position.set(20, 40, 12); world.add(sun);
+      // floor
+      const floorTex = panelTexture('#0f0c28', '#1d1850'); floorTex.repeat.set(map.W / 2, map.D / 2);
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(map.W, map.D), new THREE.MeshLambertMaterial({ color: '#ffffff', map: floorTex }));
+      floor.rotation.x = -Math.PI / 2; world.add(floor);
+      const grid = new THREE.GridHelper(Math.max(map.W, map.D), Math.max(map.W, map.D) / 2, map.accent, '#241f55');
+      grid.material.transparent = true; grid.material.opacity = 0.22; grid.position.y = 0.01; world.add(grid);
+      // sky glow ring
+      const sky = new THREE.Mesh(new THREE.SphereGeometry(180, 24, 12), new THREE.MeshBasicMaterial({ color: map.sky, side: THREE.BackSide, fog: false }));
+      world.add(sky);
+      const mats = {};
+      const mat = (c, y) => {
+        const key = c + (y > 5 ? 'h' : '');
+        return mats[key] || (mats[key] = new THREE.MeshLambertMaterial({ map: panelTexture('#1a1740', new THREE.Color('#2a2560').lerp(new THREE.Color(NEON[c] || '#7b2cff'), 0.35).getStyle()), emissive: new THREE.Color(NEON[c] || '#7b2cff'), emissiveIntensity: 0.025 }));
+      };
+      const lineMats = {};
+      for (const b of map.boxes) {
+        const w = b.x1 - b.x0, h = b.y1 - b.y0, d = b.z1 - b.z0;
+        const g = new THREE.BoxGeometry(w, h, d);
+        tileUVs(g, w, h, d);
+        const m = new THREE.Mesh(g, mat(b.c, h));
+        m.position.set((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2);
+        world.add(m);
+        const col = NEON[b.c] || '#7b2cff';
+        const lm = lineMats[col] || (lineMats[col] = new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0.85 }));
+        const e = new THREE.LineSegments(new THREE.EdgesGeometry(g), lm);
+        e.position.copy(m.position); world.add(e);
+      }
+      scene.add(world);
     }
-    if (msg.t === 'ba-over') showOver(msg.rows);
-  }));
+    buildWorld();
 
-  function feedLine(by, v) {
-    const el = document.createElement('div');
-    el.innerHTML = `<b style="color:${color(by)}">${esc(name(by))}</b> 💥 <b style="color:${color(v)}">${esc(name(v))}</b>`;
-    $('.hud-feed').prepend(el); setTimeout(() => el.remove(), 4000);
-  }
-  function showOver(rows) {
-    overlay.classList.remove('hidden');
-    const medals = ['🥇', '🥈', '🥉'];
-    overlay.innerHTML = `<div class="hud-card"><h2>Match over</h2><ul>
-      ${rows.map((r, i) => `<li><span>${medals[i] || '#' + (i + 1)}</span><b style="color:${color(r.id)}">${esc(name(r.id))}</b><em>${r.wins} 🏆</em><small>${r.kills} blasts</small></li>`).join('')}
-      </ul>${room.isHost ? '<button class="btn primary ba-again">REMATCH</button>' : '<p class="muted">Waiting for the host…</p>'}</div>`;
-    const b = overlay.querySelector('.ba-again'); if (b) b.addEventListener('click', () => room.send({ t: 'ba-again' }));
-  }
+    /* ---------- models ---------- */
+    const partMat = {};
+    const gunMat = (part, accent, overlay) => {
+      const key = part + accent + (overlay ? 'o' : '');
+      if (partMat[key]) return partMat[key];
+      const m = part === 'a' ? new THREE.MeshBasicMaterial({ color: accent }) : new THREE.MeshLambertMaterial({ color: part === 'b' ? '#6a62c8' : '#3a3480', emissive: '#16123a' });
+      return (partMat[key] = m);
+    };
+    function gunModel(shape, accent, overlay) {
+      const g = new THREE.Group();
+      for (const [x, y, l, h, d, p] of shape) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(l / 100, h / 100, d / 100), gunMat(p, accent, overlay));
+        m.position.set((x + l / 2) / 100, (y + h / 2) / 100, 0);
+        g.add(m);
+      }
+      return g;
+    }
+    // first-person viewmodel
+    // The viewmodel lives in its own scene, drawn on top with a fixed FOV so it never clips walls.
+    const vmScene = new THREE.Scene();
+    vmCam = new THREE.PerspectiveCamera(65, camera.aspect, 0.01, 10);
+    vmScene.add(new THREE.HemisphereLight('#c9c4ff', '#2a2260', 1.6));
+    const vmSun = new THREE.DirectionalLight('#ffffff', 1.2); vmSun.position.set(1, 2, 1); vmScene.add(vmSun);
+    const vm = new THREE.Group(); vmScene.add(vm);
+    const vmLight = new THREE.PointLight('#ffffff', 0, 6); vmScene.add(vmLight); vmLight.position.set(0.3, -0.1, -0.8);
+    let vmGun = null, vmKey = '';
+    const flash = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), new THREE.MeshBasicMaterial({ color: '#fff6c0', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    vm.add(flash);
+    function setViewModel() {
+      const id = curW(), key = id;
+      if (key === vmKey) return;
+      vmKey = key;
+      if (vmGun) vm.remove(vmGun);
+      const w = WEAPONS[id];
+      vmGun = gunModel(w.shape, w.color, true);
+      vmGun.rotation.y = Math.PI / 2 + 0.06;  // shapes point +x, the camera looks -z
+      vmGun.scale.setScalar(0.58);
+      vm.add(vmGun);
+      let len = 0; for (const [x, , l] of w.shape) len = Math.max(len, x + l);
+      flash.position.set(0, 0.035, -len * 0.0058 - 0.02);
+      flash.userData.base = flash.position.clone();
+    }
 
-  /* ---------- loop ---------- */
-  let last = performance.now(), sendAcc = 0, lastFire = 0, raf;
-  function frame(now) {
+    const nameSprite = (text, color) => {
+      const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
+      const c = cv.getContext('2d');
+      c.font = '700 30px "Chakra Petch", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillStyle = 'rgba(7,6,26,.65)'; const w = Math.min(250, c.measureText(text).width + 24); c.beginPath(); c.roundRect(128 - w / 2, 10, w, 44, 12); c.fill();
+      c.fillStyle = color; c.fillText(text, 128, 33);
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false, transparent: true }));
+      s.scale.set(1.6, 0.4, 1); s.renderOrder = 998; return s;
+    };
+    function avatar(id) {
+      const p = room.players[id] || { name: '?', color: '#00f0ff' };
+      const g = new THREE.Group();
+      const col = new THREE.Color(p.color);
+      const bodyM = new THREE.MeshLambertMaterial({ color: new THREE.Color('#2a2560').lerp(col, 0.35), emissive: col, emissiveIntensity: 0.25 });
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.72, 1.0, 0.44), bodyM); body.position.y = 0.95; g.add(body);
+      const legs = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.5, 0.36), new THREE.MeshLambertMaterial({ color: '#1a1640' })); legs.position.y = 0.25; g.add(legs);
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.46, 0.46), bodyM); head.position.y = 1.52; g.add(head);
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.12, 0.05), new THREE.MeshBasicMaterial({ color: p.color })); visor.position.set(0, 1.55, -0.24); g.add(visor);
+      const edge = new THREE.LineSegments(new THREE.EdgesGeometry(body.geometry), new THREE.LineBasicMaterial({ color: p.color })); edge.position.copy(body.position); g.add(edge);
+      const tag = nameSprite(p.name, p.color); tag.position.y = 2.15; g.add(tag);
+      const gunHolder = new THREE.Group(); gunHolder.position.set(0.28, 1.15, -0.3); g.add(gunHolder);
+      scene.add(g);
+      return { g, body, head, visor, edge, legs, gunHolder, gunKey: '' };
+    }
+    function setAvatarGun(o, id, s) {
+      const l = loadouts[id] || loadoutOf(null);
+      const wid = s === 2 ? l.secondary : l.primary;
+      if (o.obj.gunKey === wid) return;
+      o.obj.gunKey = wid;
+      o.obj.gunHolder.clear();
+      const m = gunModel(WEAPONS[wid].shape, WEAPONS[wid].color, false);
+      m.rotation.y = Math.PI / 2; m.scale.setScalar(1.1);
+      o.obj.gunHolder.add(m);
+    }
+
+    /* ---------- effects ---------- */
+    const fx = [];
+    const tracerMat = {};
+    function tracer(o, e, color) {
+      const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...o), new THREE.Vector3(...e)]);
+      const m = tracerMat[color] || (tracerMat[color] = new THREE.LineBasicMaterial({ color, transparent: true }));
+      const l = new THREE.Line(g, m.clone()); scene.add(l);
+      fx.push({ o: l, life: 0.09, max: 0.09, fade: true });
+    }
+    function spark(p, color, n = 6, speed = 4) {
+      for (let i = 0; i < n; i++) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.06), new THREE.MeshBasicMaterial({ color, transparent: true }));
+        m.position.set(...p); scene.add(m);
+        fx.push({ o: m, life: 0.35, max: 0.35, fade: true, v: [(Math.random() - 0.5) * speed, Math.random() * speed, (Math.random() - 0.5) * speed] });
+      }
+    }
+    function explosionFx(p, k) {
+      const T = THROWABLES[k];
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: T.color, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
+      ball.position.set(...p); scene.add(ball);
+      fx.push({ o: ball, life: 0.5, max: 0.5, grow: T.radius, fade: true });
+      const core = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), new THREE.MeshBasicMaterial({ color: '#fff3c4', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+      core.position.set(...p); scene.add(core);
+      fx.push({ o: core, life: 0.25, max: 0.25, grow: T.radius * 0.5, fade: true });
+      const light = new THREE.PointLight(T.color, 30, T.radius * 4); light.position.set(...p); scene.add(light);
+      fx.push({ o: light, life: 0.4, max: 0.4, light: 30 });
+      spark(p, T.color, 18, 12);
+      const d = Math.hypot(me.x - p[0], me.y - p[1], me.z - p[2]);
+      shake = Math.max(shake, Math.max(0, 1 - d / (T.radius * 3)) * 0.6);
+      sfx.boom(d);
+    }
+    const projMeshes = {};      // id -> { p, mesh, born, k }
+
+    /* ---------- sound ---------- */
+    const sfx = (() => {
+      let ac = null, noise = null;
+      const ctx = () => {
+        if (!ac) { try { ac = new AudioContext(); const b = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; noise = b; } catch { return null; } }
+        return ac;
+      };
+      const burst = (freq, dur, vol, q = 1) => {
+        const a = ctx(); if (!a || a.state !== 'running') { a && a.resume && a.resume(); return; }
+        const s = a.createBufferSource(); s.buffer = noise;
+        const f = a.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
+        const g = a.createGain(); g.gain.setValueAtTime(vol, a.currentTime); g.gain.exponentialRampToValueAtTime(0.001, a.currentTime + dur);
+        s.connect(f); f.connect(g); g.connect(a.destination); s.start(); s.stop(a.currentTime + dur);
+      };
+      const blip = (freq, dur, vol) => {
+        const a = ctx(); if (!a || a.state !== 'running') return;
+        const o = a.createOscillator(); o.type = 'square'; o.frequency.value = freq;
+        const g = a.createGain(); g.gain.setValueAtTime(vol, a.currentTime); g.gain.exponentialRampToValueAtTime(0.001, a.currentTime + dur);
+        o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + dur);
+      };
+      const tone = { ar: 1400, smg: 2000, shotgun: 600, sniper: 900, lmg: 1100, pistol: 1800, revolver: 800, mpistol: 2300 };
+      return {
+        unlock: () => { const a = ctx(); a && a.resume && a.resume(); },
+        shot: (w, dist = 0) => burst(tone[w] || 1200, w === 'sniper' || w === 'shotgun' || w === 'revolver' ? 0.35 : 0.14, 0.5 / (1 + dist / 8), 0.8),
+        boom: (dist) => { burst(120, 0.9, 1.2 / (1 + dist / 10), 0.5); burst(400, 0.4, 0.6 / (1 + dist / 10), 0.7); },
+        hit: (head) => blip(head ? 1500 : 1000, 0.06, 0.12),
+        kill: () => { blip(700, 0.08, 0.15); setTimeout(() => blip(1100, 0.12, 0.15), 70); },
+        hurt: () => burst(300, 0.15, 0.4, 2),
+        reload: () => blip(500, 0.05, 0.06),
+      };
+    })();
+
+    /* ---------- input ---------- */
+    const keys = {};
+    let locked = false, noLock = false, dragging = false;
+    const typing = (e) => /INPUT|TEXTAREA/.test((e.target && e.target.tagName) || '');
+    const onKey = (down) => (e) => {
+      if (typing(e)) return;
+      const k = e.code;
+      if (['Tab', 'Space', 'ArrowUp', 'ArrowDown'].includes(k) && (locked || noLock || k === 'Tab')) e.preventDefault();
+      keys[k] = down;
+      if (!down) return;
+      if (k === 'Digit1') switchTo(1);
+      if (k === 'Digit2') switchTo(2);
+      if (k === 'KeyR') startReload();
+      if (k === 'KeyG' || k === 'KeyQ') throwIt();
+    };
+    const kd = onKey(true), ku = onKey(false);
+    window.addEventListener('keydown', kd); window.addEventListener('keyup', ku);
+    const look = (dx, dy) => {
+      const sens = 0.0022 / (aiming ? WEAPONS[curW()].zoom : 1);
+      me.yaw -= dx * sens; me.pitch = Math.max(-1.5, Math.min(1.5, me.pitch - dy * sens));
+    };
+    const onMove = (e) => { if (locked || (noLock && dragging)) look(e.movementX || 0, e.movementY || 0); };
+    document.addEventListener('mousemove', onMove);
+    const onDown = (e) => {
+      sfx.unlock();
+      if (!locked && !noLock) { requestLock(); return; }
+      if (e.button === 0) { firing = true; dragging = true; }
+      if (e.button === 2) aiming = true;
+    };
+    const onUp = (e) => { if (e.button === 0) { firing = false; dragging = false; } if (e.button === 2) aiming = false; };
+    canvas.addEventListener('mousedown', onDown);
+    window.addEventListener('mouseup', onUp);
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    const onWheel = (e) => { if (locked || noLock) { e.preventDefault(); switchTo(slot === 1 ? 2 : 1); } };
+    canvas.addEventListener('wheel', onWheel, { passive: false });
+    function requestLock() {
+      try {
+        const r = canvas.requestPointerLock && canvas.requestPointerLock();
+        if (r && r.catch) r.catch(() => { noLock = true; updateClickCard(); });
+        if (!canvas.requestPointerLock) { noLock = true; updateClickCard(); }
+      } catch { noLock = true; updateClickCard(); }
+    }
+    const onLockChange = () => { locked = document.pointerLockElement === canvas; if (!locked) { firing = false; aiming = false; } updateClickCard(); };
+    const onLockErr = () => { noLock = true; updateClickCard(); };
+    document.addEventListener('pointerlockchange', onLockChange);
+    document.addEventListener('pointerlockerror', onLockErr);
+    clickCard.addEventListener('click', () => { sfx.unlock(); requestLock(); });
+    function updateClickCard() {
+      if (overMsg) return;
+      const show = !locked && !noLock;
+      clickCard.classList.toggle('hidden', !show);
+      if (show) clickCard.innerHTML = `<div class="hud-card"><h2>${esc(map.name.toUpperCase())}</h2><p class="muted">First to ${limit} kills wins.</p><button class="btn primary">CLICK TO PLAY</button><p class="muted ba3-keys">WASD move · Space jump · Shift crouch · Click shoot · Right click aim · R reload · 1/2 switch · G throw · Tab scores</p></div>`;
+    }
+    updateClickCard();
+
+    function switchTo(s) {
+      if (s === slot || !me.alive) return;
+      slot = s; reloadUntil = 0; nextShot = Math.max(nextShot, performance.now() + 250); kickAnim = 0.6;
+      setViewModel(); hud();
+    }
+    function startReload() {
+      const id = curW(), w = WEAPONS[id];
+      if (!me.alive || reloadUntil || ammo[id] >= w.mag) return;
+      reloadUntil = performance.now() + w.reload * 1000; sfx.reload();
+    }
+    function resetAmmo() {
+      const l = myLoadout();
+      ammo = { [l.primary]: WEAPONS[l.primary].mag, [l.secondary]: WEAPONS[l.secondary].mag };
+      throwsLeft = THROWABLES[l.throwable].count; reloadUntil = 0;
+    }
+
+    /* ---------- shooting ---------- */
+    const eye = () => [me.x, me.y + (me.crouch ? PHYS.EYEC : PHYS.EYE), me.z];
+    const fwd = (yaw, pitch) => [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
+    function fire(now) {
+      const id = curW(), w = WEAPONS[id];
+      if (ammo[id] <= 0) { startReload(); return; }
+      ammo[id]--; nextShot = now + w.rate * 1000;
+      const moving = Math.hypot(me.vx, me.vz) > 1 || !me.ground;
+      let spread = (aiming ? (w.ads ?? w.spread * 0.45) : w.spread) + (moving ? w.move : 0) + recoil * 0.4;
+      if (me.crouch) spread *= 0.8;
+      const o = eye(), base = fwd(me.yaw, me.pitch);
+      const hits = {};
+      let firstEnd = null;
+      for (let i = 0; i < (w.pellets || 1); i++) {
+        const d = [base[0] + (Math.random() - 0.5) * 2 * spread, base[1] + (Math.random() - 0.5) * 2 * spread, base[2] + (Math.random() - 0.5) * 2 * spread];
+        const n = Math.hypot(...d); d[0] /= n; d[1] /= n; d[2] /= n;
+        let t = rayMap(o, d, map.boxes, 300), who = null, head = false;
+        for (const [pid, p] of Object.entries(others)) {
+          if (!p.alive) continue;
+          const hb = playerBoxes(p.x, p.y, p.z, p.crouch);
+          const th = rayBox(o, d, hb.head), tb = rayBox(o, d, hb.body);
+          if (th < t) { t = th; who = pid; head = true; }
+          if (tb < t) { t = tb; who = pid; head = false; }
+        }
+        const end = [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t];
+        if (!firstEnd) firstEnd = end;
+        if (who) {
+          const h = hits[who] || (hits[who] = { dmg: 0, head: false });
+          h.dmg += dmgAt(w, t) * (head ? w.head : 1); h.head = h.head || head;
+          spark(end, '#ff3b5c', 4, 3);
+        } else spark(end, w.color, 3, 2);
+        if (i < 3) {
+          const muzzle = new THREE.Vector3(); flash.getWorldPosition(muzzle);
+          muzzle.applyQuaternion(camera.quaternion).add(camera.position);
+          tracer([muzzle.x, muzzle.y, muzzle.z], end, w.color);
+        }
+      }
+      for (const [to, h] of Object.entries(hits)) {
+        room.send({ t: 'ba-hit', to, dmg: Math.round(h.dmg), head: h.head, w: id });
+        hitFlash = 1; $('.ba3-hitmark').classList.toggle('head', h.head); sfx.hit(h.head);
+      }
+      room.send({ t: 'ba-shot', o: o.map((v) => +v.toFixed(2)), e: firstEnd.map((v) => +v.toFixed(2)), w: id });
+      recoil = Math.min(0.2, recoil + w.kick); const kp = w.kick * 0.6; me.pitch = Math.min(1.5, me.pitch + kp); recoilP += kp; me.yaw += (Math.random() - 0.5) * w.kick * 0.3;
+      kickAnim = 1; flash.material.opacity = 1; vmLight.intensity = 6; vmLight.color.set(w.color);
+      sfx.shot(id);
+      if (ammo[id] === 0) startReload();
+    }
+    function throwIt() {
+      if (!me.alive || throwsLeft <= 0) return;
+      const l = myLoadout(), T = THROWABLES[l.throwable];
+      throwsLeft--;
+      const f = fwd(me.yaw, me.pitch + 0.12), o = eye();
+      const p = [o[0] + f[0] * 0.5, o[1] + f[1] * 0.5 - 0.1, o[2] + f[2] * 0.5];
+      if (!freeAt(map.boxes, p[0], p[1] - 0.15, p[2], 0.15, 0.3)) { p[0] = o[0]; p[1] = o[1]; p[2] = o[2]; }
+      room.send({ t: 'ba-throw', k: l.throwable, p: p.map((v) => +v.toFixed(3)), v: [f[0] * T.speed + me.vx * 0.5, f[1] * T.speed + 2.5, f[2] * T.speed + me.vz * 0.5].map((v) => +v.toFixed(3)) });
+      kickAnim = 0.8; hud();
+    }
+
+    /* ---------- network ---------- */
+    const feed = (html) => {
+      const el = document.createElement('div'); el.innerHTML = html;
+      $('.ba3-feed').prepend(el);
+      while ($('.ba3-feed').children.length > 5) $('.ba3-feed').lastChild.remove();
+      setTimeout(() => el.remove(), 6000);
+    };
+    const pname = (id) => { const p = room.players[id]; return p ? `<b style="color:${p.color}">${esc(p.name)}</b>` : '<b>someone</b>'; };
+    const banner = (text, ms = 1800) => { const b = $('.ba3-banner'); b.textContent = text; clearTimeout(banner.t); banner.t = setTimeout(() => { b.textContent = ''; }, ms); };
+    const onMsg = (msg) => {
+      if (msg.t === 'ba-setup') {
+        if (msg.map !== map.id) { map = mapById(msg.map); buildWorld(); }
+        loadouts = msg.loadouts || {}; limit = msg.limit; overMsg = null;
+        for (const pr of Object.values(projMeshes)) scene.remove(pr.mesh);
+        for (const k of Object.keys(projMeshes)) delete projMeshes[k];
+        $('.ba3-over').classList.add('hidden'); updateClickCard();
+        setViewModel();
+      }
+      if (msg.t === 'ba-spawn' && msg.id === room.myId) {
+        Object.assign(me, { x: msg.p[0], y: msg.p[1], z: msg.p[2], yaw: msg.p[3], pitch: 0, vx: 0, vy: 0, vz: 0, alive: true, hp: HP, crouch: false, h: PHYS.H });
+        slot = 1; resetAmmo(); setViewModel(); killedBy = null; $('.ba3-dead').classList.add('hidden'); hud();
+      }
+      if (msg.t === 'ba-state') {
+        timeLeft = msg.left; limit = msg.lim; scores = msg.sc || {};
+        for (const [id, s] of Object.entries(msg.pl)) {
+          if (id === room.myId) { me.hp = s[7]; if (!s[8] && me.alive) me.alive = false; continue; }
+          const o = others[id] || (others[id] = { x: s[0], y: s[1], z: s[2], yaw: s[3], pitch: s[4], obj: avatar(id) });
+          o.t = s; o.hp = s[7]; o.slot = s[5]; o.crouch = !!s[6];
+          if (!o.alive && s[8]) { o.x = s[0]; o.y = s[1]; o.z = s[2]; }
+          o.alive = !!s[8];
+        }
+        for (const id of Object.keys(others)) if (!msg.pl[id] || !room.players[id]) { scene.remove(others[id].obj.g); delete others[id]; }
+      }
+      if (msg.t === 'ba-fx' && msg.from !== room.myId && Array.isArray(msg.o) && Array.isArray(msg.e)) {
+        const w = WEAPONS[msg.w] || WEAPONS.ar;
+        const src = others[msg.from];
+        const o = src ? [src.x - Math.sin(src.yaw) * 0.5, src.y + 1.25, src.z - Math.cos(src.yaw) * 0.5] : msg.o;
+        tracer(o, msg.e, w.color);
+        sfx.shot(msg.w, Math.hypot(me.x - msg.o[0], me.z - msg.o[2]));
+      }
+      if (msg.t === 'ba-throw') {
+        const T = THROWABLES[msg.k];
+        const mesh = gunModel(T.shape, T.color, false); mesh.scale.setScalar(1.6);
+        const glow = new THREE.PointLight(T.color, 3, 4); mesh.add(glow);
+        scene.add(mesh);
+        projMeshes[msg.id] = { p: { x: msg.p[0], y: msg.p[1], z: msg.p[2], vx: msg.v[0], vy: msg.v[1], vz: msg.v[2], stick: !!T.stick }, mesh, k: msg.k };
+      }
+      if (msg.t === 'ba-boom') {
+        const pr = projMeshes[msg.id];
+        if (pr) { scene.remove(pr.mesh); delete projMeshes[msg.id]; }
+        explosionFx(msg.p, msg.k);
+      }
+      if (msg.t === 'ba-dmg' && msg.to === room.myId) {
+        me.hp = msg.hp; hurtFlash = 1; sfx.hurt();
+        if (msg.at) {
+          const a = Math.atan2(msg.at[0] - me.x, msg.at[2] - me.z) - me.yaw + Math.PI;
+          const v = $('.ba3-vignette'); v.style.setProperty('--dir', `${(-a * 180 / Math.PI)}deg`);
+        }
+        hud();
+      }
+      if (msg.t === 'ba-kill') {
+        const wname = WEAPONS[msg.w] ? WEAPONS[msg.w].name : THROWABLES[msg.w] ? THROWABLES[msg.w].name : '';
+        feed(msg.k === msg.v ? `${pname(msg.v)} <span class="muted">blew themselves up</span>` : `${pname(msg.k)} <span class="ba3-w">${esc(wname)}${msg.head ? ' · HEADSHOT' : ''}</span> ${pname(msg.v)}`);
+        if (msg.v === room.myId) {
+          me.alive = false; killedBy = msg.k; respawnAt = performance.now() + RESPAWN_MS; firing = false; aiming = false;
+          const d = $('.ba3-dead'); d.classList.remove('hidden');
+          d.innerHTML = `<h3>${msg.k === msg.v ? 'OOPS' : 'ELIMINATED'}</h3><p>${msg.k === msg.v ? 'Your own blast got you.' : `by ${pname(msg.k)} with the ${esc(wname)}`}</p><p class="muted ba3-resp">Respawning…</p>`;
+        }
+        if (msg.k === room.myId && msg.v !== room.myId) {
+          sfx.kill(); hitFlash = 1.4; $('.ba3-hitmark').classList.add('kill'); setTimeout(() => $('.ba3-hitmark').classList.remove('kill'), 400);
+          const rp = room.players[msg.v];
+          banner(msg.streak >= 3 ? `${msg.streak} KILL STREAK!` : `ELIMINATED ${rp ? rp.name.toUpperCase() : ''}${msg.head ? ' · HEADSHOT' : ''}`);
+        }
+      }
+      if (msg.t === 'ba-over') {
+        overMsg = msg; me.alive = false; firing = false;
+        if (document.pointerLockElement === canvas) document.exitPointerLock();
+        const rows = Object.entries(msg.sc).sort((a, b) => b[1][0] - a[1][0] || a[1][1] - b[1][1]);
+        const wn = room.players[msg.winner];
+        const ov = $('.ba3-over'); ov.classList.remove('hidden'); clickCard.classList.add('hidden');
+        ov.innerHTML = `<div class="hud-card"><h2>${msg.winner === room.myId ? 'YOU WIN!' : wn ? esc(wn.name.toUpperCase()) + ' WINS' : 'MATCH OVER'}</h2>
+          <ul>${rows.map(([id, [k, d]], i) => `<li><em>${i + 1}.</em>${pname(id)}<span>${k} kills · ${d} deaths</span></li>`).join('')}</ul>
+          ${room.isHost ? '<button class="btn primary ba3-again">PLAY AGAIN</button>' : '<p class="muted">Waiting for the host to start a rematch…</p>'}</div>`;
+        const again = ov.querySelector('.ba3-again');
+        if (again) again.addEventListener('click', () => room.send({ t: 'ba-again' }));
+        $('.ba3-dead').classList.add('hidden');
+      }
+    };
+
+    /* ---------- HUD ---------- */
+    function hud() {
+      const id = curW(), w = WEAPONS[id], l = myLoadout();
+      $('.ba-hp i').style.width = Math.max(0, me.hp) + '%';
+      $('.ba-hp i').style.background = me.hp > 60 ? 'var(--lime)' : me.hp > 30 ? 'var(--amber)' : 'var(--magenta)';
+      $('.ba-hp b').textContent = Math.max(0, Math.round(me.hp));
+      $('.ba3-wname').textContent = w.name.toUpperCase();
+      $('.ba3-wname').style.color = w.color;
+      $('.ba3-mag').innerHTML = reloadUntil ? '<b class="rl">RELOADING</b>' : `<b>${ammo[id] ?? w.mag}</b><span>/ ${w.mag}</span>`;
+      const T = THROWABLES[l.throwable];
+      $('.ba3-slots').innerHTML = `<span class="${slot === 1 ? 'on' : ''}">1 ${esc(WEAPONS[l.primary].name)}</span><span class="${slot === 2 ? 'on' : ''}">2 ${esc(WEAPONS[l.secondary].name)}</span><span class="${throwsLeft ? '' : 'out'}">G ${esc(T.name)} ×${throwsLeft}</span>`;
+    }
+    let boardT = 0;
+    function boards() {
+      const rows = Object.entries(scores).sort((a, b) => b[1][0] - a[1][0] || a[1][1] - b[1][1]);
+      $('.hud-board').innerHTML = rows.slice(0, 4).map(([id, [k]], i) => { const p = room.players[id]; return p ? `<li class="${id === room.myId ? 'me' : ''}"><span>${i + 1}</span><b style="color:${p.color}">${esc(p.name)}</b><em>${k}</em></li>` : ''; }).join('') + `<li class="ba3-lim"><span></span><b>First to ${limit}</b></li>`;
+      const clock = $('.ba3-clock'); clock.textContent = fmtClock(timeLeft); clock.classList.toggle('low', timeLeft < 30000);
+      const full = $('.ba3-board');
+      full.classList.toggle('hidden', !keys.Tab);
+      if (keys.Tab) full.innerHTML = `<h3>SCOREBOARD · ${esc(map.name.toUpperCase())}</h3><table><tr><th></th><th>PLAYER</th><th>KILLS</th><th>DEATHS</th><th>K/D</th></tr>${rows.map(([id, [k, d]], i) => { const p = room.players[id]; return p ? `<tr class="${id === room.myId ? 'me' : ''}"><td>${i + 1}</td><td style="color:${p.color}">${esc(p.name)}</td><td>${k}</td><td>${d}</td><td>${(k / Math.max(1, d)).toFixed(2)}</td></tr>` : ''; }).join('')}</table>`;
+    }
+
+    /* ---------- loop ---------- */
+    let lastT = performance.now(), lastSend = 0, raf = 0;
+    const tmpV = new THREE.Vector3();
+    function frame(now) {
+      raf = requestAnimationFrame(frame);
+      const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
+      const active = (locked || noLock) && !overMsg;
+      const id = curW(), w = WEAPONS[id];
+
+      if (me.alive) {
+        // crouch
+        const wantCrouch = active && (keys.ShiftLeft || keys.ShiftRight || keys.KeyC || keys.ControlLeft);
+        if (wantCrouch && !me.crouch) { me.crouch = true; me.h = PHYS.HC; }
+        else if (!wantCrouch && me.crouch && freeAt(map.boxes, me.x, me.y, me.z, PHYS.R, PHYS.H)) { me.crouch = false; me.h = PHYS.H; }
+        // movement
+        let mx = 0, mz = 0;
+        if (active) {
+          if (keys.KeyW || keys.ArrowUp) mz -= 1; if (keys.KeyS || keys.ArrowDown) mz += 1;
+          if (keys.KeyA || keys.ArrowLeft) mx -= 1; if (keys.KeyD || keys.ArrowRight) mx += 1;
+        }
+        const len = Math.hypot(mx, mz) || 1; mx /= len; mz /= len;
+        const sp = (me.crouch ? PHYS.CROUCH : PHYS.SPEED) * (w.speed || 1) * (aiming ? 0.7 : 1);
+        const cs = Math.cos(me.yaw), sn = Math.sin(me.yaw);
+        const tx = (mx * cs + mz * sn) * sp, tz = (-mx * sn + mz * cs) * sp;
+        const acc = me.ground ? 14 : 14 * PHYS.AIR;
+        me.vx += (tx - me.vx) * Math.min(1, acc * dt); me.vz += (tz - me.vz) * Math.min(1, acc * dt);
+        if (active && keys.Space && me.ground) { me.vy = PHYS.JUMP; me.ground = false; }
+        moveBody(me, dt, map.boxes);
+        bob += Math.hypot(me.vx, me.vz) * dt * (me.ground ? 1.6 : 0);
+        // weapon
+        if (reloadUntil && now >= reloadUntil) { ammo[id] = w.mag; reloadUntil = 0; hud(); }
+        if (active && firing && !reloadUntil && now >= nextShot) { fire(now); if (!w.auto) firing = false; hud(); }
+      } else if (killedBy !== undefined && !overMsg) {
+        const r = $('.ba3-resp'); if (r) r.textContent = `Respawning in ${Math.max(0, Math.ceil((respawnAt - now) / 1000))}…`;
+      }
+      recoil = Math.max(0, recoil - dt * 0.5);
+      if (recoilP > 0) { const r = Math.min(recoilP, dt * (0.25 + recoilP * 6)); recoilP -= r; me.pitch -= r; }
+      kickAnim = Math.max(0, kickAnim - dt * 8);
+      hurtFlash = Math.max(0, hurtFlash - dt * 1.8);
+      hitFlash = Math.max(0, hitFlash - dt * 5);
+      shake = Math.max(0, shake - dt * 1.5);
+
+      // camera
+      const e = eye();
+      const zoom = aiming && me.alive ? w.zoom : 1;
+      const fov = 78 / zoom;
+      if (Math.abs(camera.fov - fov) > 0.1) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 18); camera.updateProjectionMatrix(); }
+      camera.position.set(e[0] + (Math.random() - 0.5) * shake * 0.3, e[1] + Math.sin(bob * 2) * 0.03 + (Math.random() - 0.5) * shake * 0.3, e[2]);
+      camera.rotation.set(me.pitch, me.yaw, 0);
+      const scoped = w.scope && aiming && me.alive && camera.fov < 30;
+      $('.ba3-scope').classList.toggle('hidden', !scoped);
+      vm.visible = me.alive && !scoped;
+      const adsK = aiming ? 1 : 0;
+      vm.position.set(0.17 * (1 - adsK) + Math.sin(bob) * 0.008, -0.15 + 0.11 * adsK + Math.abs(Math.cos(bob)) * 0.006, -0.36 + kickAnim * 0.04 - adsK * 0.04);
+      vm.rotation.set(kickAnim * 0.12, 0, 0);
+      flash.material.opacity = Math.max(0, flash.material.opacity - dt * 25);
+      flash.scale.setScalar(0.8 + Math.random() * 0.8);
+      vmLight.intensity = Math.max(0, vmLight.intensity - dt * 60);
+
+      // other players
+      const k = 1 - Math.exp(-dt * 16);
+      for (const [pid, o] of Object.entries(others)) {
+        if (!o.t) continue;
+        o.x += (o.t[0] - o.x) * k; o.y += (o.t[1] - o.y) * k; o.z += (o.t[2] - o.z) * k;
+        let dy = o.t[3] - o.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); o.yaw += dy * k; o.pitch = o.t[4];
+        o.obj.g.visible = o.alive;
+        o.obj.g.position.set(o.x, o.y, o.z); o.obj.g.rotation.y = o.yaw;
+        const cr = o.crouch ? 0.7 : 1;
+        o.obj.body.scale.y = cr; o.obj.body.position.y = 0.5 + 0.45 * cr; o.obj.edge.scale.y = cr; o.obj.edge.position.y = o.obj.body.position.y;
+        o.obj.head.position.y = (o.crouch ? PHYS.HC : PHYS.H) - 0.23; o.obj.visor.position.y = o.obj.head.position.y + 0.03;
+        o.obj.gunHolder.position.y = o.obj.body.position.y + 0.2; o.obj.gunHolder.rotation.x = o.pitch;
+        setAvatarGun(o, pid, o.slot);
+      }
+
+      // grenades in flight (visual copy of the host's simulation)
+      for (const pr of Object.values(projMeshes)) {
+        stepProj(pr.p, dt, map.boxes);
+        pr.mesh.position.set(pr.p.x, pr.p.y, pr.p.z);
+        if (!pr.p.stuck) { pr.mesh.rotation.x += dt * 8; pr.mesh.rotation.z += dt * 5; }
+      }
+      // effects
+      for (let i = fx.length - 1; i >= 0; i--) {
+        const f = fx[i]; f.life -= dt;
+        const t = Math.max(0, f.life / f.max);
+        if (f.v) { f.v[1] -= 18 * dt; f.o.position.x += f.v[0] * dt; f.o.position.y += f.v[1] * dt; f.o.position.z += f.v[2] * dt; }
+        if (f.grow) f.o.scale.setScalar(0.2 + f.grow * (1 - t * t));
+        if (f.fade && f.o.material) f.o.material.opacity = t;
+        if (f.light) f.o.intensity = f.light * t;
+        if (f.life <= 0) { scene.remove(f.o); f.o.geometry && f.o.geometry.dispose(); f.o.material && f.o.material.dispose && f.o.material.dispose(); fx.splice(i, 1); }
+      }
+
+      // HUD bits
+      const gap = 6 + (w.spread + (Math.hypot(me.vx, me.vz) > 1 ? w.move : 0) + recoil * 0.4) * (aiming ? 0.45 : 1) * 260;
+      $('.ba3-cross').style.setProperty('--gap', `${Math.min(60, gap)}px`);
+      $('.ba3-cross').classList.toggle('hidden', scoped || !me.alive);
+      $('.ba3-hitmark').style.opacity = Math.min(1, hitFlash);
+      $('.ba3-vignette').style.opacity = Math.max(hurtFlash * 0.9, me.alive && me.hp < 35 ? 0.35 : 0);
+      if (now - boardT > 200 || keys.Tab) { boardT = now; boards(); }
+      if (me.alive && now - lastSend > SEND_MS) {
+        lastSend = now;
+        room.send({ t: 'ba-st', s: [me.x, me.y, me.z, me.yaw, me.pitch, slot, me.crouch ? 1 : 0].map((v) => Math.round(v * 1000) / 1000) });
+      }
+      renderer.autoClear = true; renderer.render(scene, camera);
+      if (vm.visible) { renderer.autoClear = false; renderer.clearDepth(); renderer.render(vmScene, vmCam); }
+    }
+    setViewModel(); resetAmmo(); hud();
+    handler = onMsg;
+    if (window.__BADEBUG) window.__ba = { me, others, fire: () => fire(performance.now()), map: () => map };
+    for (const m of queue.splice(0)) onMsg(m);
     raf = requestAnimationFrame(frame);
-    const dt = Math.min(0.05, (now - last) / 1000); last = now;
-    const camX = Math.max(-40, Math.min(W - VW + 40, me.x - VW / 2)), camY = Math.max(-40, Math.min(H - VH + 40, me.y - VH / 2));
+    // Let joiners announce themselves so the host spawns them.
+    room.send({ t: 'ba-st', s: [0, 0, 0, 0, 0, 1, 0] });
 
-    if (alive() && st.phase === 'fight') {
-      let dx = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
-      let dy = (keys.has('s') || keys.has('arrowdown') ? 1 : 0) - (keys.has('w') || keys.has('arrowup') ? 1 : 0);
-      if (moveTouch) { const ox = moveTouch.cur[0] - moveTouch.start[0], oy = moveTouch.cur[1] - moveTouch.start[1], d = Math.hypot(ox, oy); if (d > 10) { dx = ox / Math.max(d, 50); dy = oy / Math.max(d, 50); } }
-      const len = Math.hypot(dx, dy); if (len > 1) { dx /= len; dy /= len; }
-      const nx = me.x + dx * SPEED * dt, ny = me.y + dy * SPEED * dt;
-      if (nx > R && nx < W - R && !hitWall(walls, nx, me.y, R)) me.x = nx;
-      if (ny > R && ny < H - R && !hitWall(walls, me.x, ny, R)) me.y = ny;
-      const aimAt = aimTouch ? aimTouch.cur : mouse;
-      if (aimAt) me.a = Math.atan2(aimAt[1] + camY - me.y, aimAt[0] + camX - me.x);
-      const s = myState();
-      if ((firing || aimTouch) && now - lastFire > (s && s[5] ? RAPID_MS : FIRE_MS)) { lastFire = now; room.send({ t: 'ba-fire', a: +me.a.toFixed(3) }); }
-    }
-    sendAcc += dt * 1000;
-    if (sendAcc >= SEND_MS) { sendAcc = 0; room.send({ t: 'ba-pos', s: [Math.round(me.x), Math.round(me.y), +me.a.toFixed(2)] }); }
-
-    // draw
-    ctx.fillStyle = '#07061a'; ctx.fillRect(0, 0, VW, VH);
-    ctx.save(); ctx.translate(-Math.round(camX), -Math.round(camY));
-    ctx.drawImage(floor, 0, 0);
-    // pickups
-    for (const [x, y, k] of st.pk || []) {
-      const pulse = 1 + Math.sin(now / 200) * 0.1;
-      ctx.save(); ctx.translate(x, y); ctx.scale(pulse, pulse);
-      const c = k === 'hp' ? '#b6ff3b' : '#ffb020';
-      ctx.shadowColor = c; ctx.shadowBlur = 18; ctx.strokeStyle = c; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.arc(0, 0, 16, 0, 7); ctx.stroke(); ctx.shadowBlur = 0;
-      ctx.fillStyle = c; ctx.font = '900 18px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(k === 'hp' ? '✚' : '⚡', 0, 1); ctx.restore();
-    }
-    // bullets
-    ctx.fillStyle = '#fff';
-    for (const [x, y] of st.bs || []) { ctx.shadowColor = '#00f0ff'; ctx.shadowBlur = 12; ctx.beginPath(); ctx.arc(x, y, 4, 0, 7); ctx.fill(); }
-    ctx.shadowBlur = 0;
-    // players
-    const a = Math.min(1, (now - stAt) / SIM_MS);
-    for (const [id, s] of Object.entries(st.ps || {})) {
-      if (!room.players[id]) continue;
-      let [x, y, ang, hp, al, rapid] = s;
-      if (id === room.myId) { x = me.x; y = me.y; ang = me.a; }
-      else { const p = prevPs[id]; if (p) { x = p[0] + (x - p[0]) * a; y = p[1] + (y - p[1]) * a; } }
-      const c = color(id);
-      if (!al) { ctx.globalAlpha = 0.35; ctx.strokeStyle = c; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x - 10, y - 10); ctx.lineTo(x + 10, y + 10); ctx.moveTo(x + 10, y - 10); ctx.lineTo(x - 10, y + 10); ctx.stroke(); ctx.globalAlpha = 1; continue; }
-      ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
-      ctx.fillStyle = '#f4f2ff'; ctx.fillRect(R - 6, -4, 18, 8);
-      ctx.shadowColor = rapid ? '#ffb020' : c; ctx.shadowBlur = 20; ctx.fillStyle = c;
-      ctx.beginPath(); ctx.arc(0, 0, R, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
-      ctx.fillStyle = 'rgba(7,6,26,.6)'; ctx.beginPath(); ctx.arc(4, 0, 7, 0, 7); ctx.fill();
-      ctx.restore();
-      if (id === room.myId) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, R + 4, 0, 7); ctx.stroke(); }
-      ctx.fillStyle = '#2e2865'; ctx.fillRect(x - 22, y - R - 14, 44, 5);
-      ctx.fillStyle = hp > 50 ? '#b6ff3b' : hp > 25 ? '#ffb020' : '#ff5c7a'; ctx.fillRect(x - 22, y - R - 14, 44 * hp / 100, 5);
-      ctx.fillStyle = '#fff'; ctx.font = '700 12px "Chakra Petch", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-      ctx.fillText(name(id), x, y - R - 20);
-    }
-    ctx.restore();
-
-    // crosshair
-    if (mouse && alive()) { ctx.strokeStyle = '#00f0ff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(mouse[0], mouse[1], 10, 0, 7); ctx.moveTo(mouse[0] - 16, mouse[1]); ctx.lineTo(mouse[0] - 6, mouse[1]); ctx.moveTo(mouse[0] + 6, mouse[1]); ctx.lineTo(mouse[0] + 16, mouse[1]); ctx.moveTo(mouse[0], mouse[1] - 16); ctx.lineTo(mouse[0], mouse[1] - 6); ctx.moveTo(mouse[0], mouse[1] + 6); ctx.lineTo(mouse[0], mouse[1] + 16); ctx.stroke(); }
-    if (moveTouch) { ctx.strokeStyle = 'rgba(255,255,255,.4)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(moveTouch.start[0], moveTouch.start[1], 50, 0, 7); ctx.stroke(); ctx.fillStyle = 'rgba(255,255,255,.4)'; ctx.beginPath(); ctx.arc(moveTouch.cur[0], moveTouch.cur[1], 20, 0, 7); ctx.fill(); }
-
-    // banners
-    const big = (text, c) => { ctx.fillStyle = 'rgba(7,6,26,.4)'; ctx.fillRect(0, 0, VW, VH); ctx.fillStyle = c; ctx.font = '900 64px Orbitron, sans-serif'; ctx.textAlign = 'center'; ctx.shadowColor = c; ctx.shadowBlur = 30; ctx.fillText(text, VW / 2, VH / 2 + 20); ctx.shadowBlur = 0; };
-    const left = Math.max(0, deadline - now);
-    if (st.phase === 'countdown') big(String(Math.max(1, Math.ceil(left / 1000))), '#00f0ff');
-    else if (st.phase === 'roundover') big(st.winner ? `${name(st.winner).toUpperCase()} WINS` : 'DRAW', st.winner ? color(st.winner) : '#9a94c9');
-    else if (st.phase === 'fight' && !alive()) { ctx.fillStyle = '#ff5c7a'; ctx.font = '900 28px Orbitron, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('YOU WERE BLASTED · SPECTATING', VW / 2, VH - 30); }
-
-    // HUD
-    const ps = st.ps || {};
-    const ids = Object.keys(ps).filter((id) => room.players[id]);
-    $('.ba-round').textContent = `ROUND ${st.round || 1}/${st.rounds || 1}`;
-    $('.ba-alive').textContent = `${ids.filter((id) => ps[id][4]).length} ALIVE`;
-    $('.hud-board').innerHTML = ids.sort((p, q) => ps[q][6] - ps[p][6] || ps[q][7] - ps[p][7]).map((id, i) =>
-      `<li class="${id === room.myId ? 'me' : ''}"><span>${i + 1}</span><b style="color:${color(id)};${ps[id][4] ? '' : 'opacity:.45'}">${esc(name(id))}</b><em>${ps[id][6]} 🏆</em></li>`).join('');
-    const hp = myState() ? myState()[3] : 100;
-    $('.ba-hp i').style.width = hp + '%';
-    $('.ba-hp i').style.background = hp > 50 ? 'var(--lime)' : hp > 25 ? 'var(--amber)' : 'var(--danger)';
-    $('.ba-hp b').textContent = hp;
+    return () => {
+      cancelAnimationFrame(raf); handler = null;
+      window.removeEventListener('resize', resize);
+      window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku);
+      window.removeEventListener('mouseup', onUp);
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('pointerlockchange', onLockChange);
+      document.removeEventListener('pointerlockerror', onLockErr);
+      if (document.pointerLockElement === canvas) document.exitPointerLock();
+      renderer.dispose();
+    };
   }
-  raf = requestAnimationFrame(frame);
-  cleanups.push(() => cancelAnimationFrame(raf));
-  return () => cleanups.forEach((f) => f());
+
+  return () => { dead = true; cleanups.forEach((f) => f && f()); };
 }
