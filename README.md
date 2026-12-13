@@ -23,6 +23,7 @@ Live: https://game-night-xi.vercel.app
 | Neon Turf (territory capture) | Playable |
 | Turbo Rush (racing) | Playable |
 | Blast Arena (first-person shooter, three.js) | Playable |
+| Neon Chess (2 players + spectators) | Playable |
 
 ## Run locally
 ```

@@ -240,6 +240,7 @@ h1 { margin: 24px 0 16px; font: 900 clamp(40px, 5vw, 68px)/1.12 var(--display); 
 .accent-lime { --accent: var(--lime); }
 .accent-amber { --accent: var(--amber); }
 .accent-cyan { --accent: var(--cyan); }
+.accent-violet { --accent: #a56bff; }
 
 /* ---------- responsive ---------- */
 @media (max-width: 1180px) {

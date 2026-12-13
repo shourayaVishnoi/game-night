@@ -11,6 +11,7 @@ import sketch from './sketch.js';
 import turf from './turf.js';
 import racer from './racer.js';
 import blaster from './blaster.js';
+import chess from './chess.js';
 import { TRACKS, buildTrack, ROAD } from './tracks.js';
 import { CAR_STYLES, drawCar } from './cars.js';
 import { MAPS, WEAPONS, PRIMARIES, SECONDARIES, THROWABLES, THROW_IDS, drawWeaponIcon, drawMapPreview } from './arena-data.js';
@@ -86,6 +87,18 @@ export const GAMES = [
         { key: 'secondary', label: 'SIDEARM', def: 'pistol', choices: gunChoices(SECONDARIES), draw: drawGun, w: 72, h: 44 },
         { key: 'throwable', label: 'GRENADE / BOMB', def: 'frag', choices: THROW_IDS.map((id) => ({ id, name: THROWABLES[id].name })), draw: drawThrow, w: 56, h: 44 },
       ],
+    },
+  }),
+  card({
+    ...chess,
+    id: 'chess', name: 'Neon Chess', category: 'BOARD · 2 PLAYERS', accent: 'violet',
+    art: 'linear-gradient(135deg, #7b2cff 0%, #1b0f4a 71.4%)', icon: '/img/icons/chess.svg',
+    blurb: 'Classic chess on a glowing board. Full rules, clocks, and everyone else can watch.',
+    players: '2 players + spectators', mins: '10 min',
+    howto: 'The first two players in the room play, with colours picked at random, and everyone else watches. Click a piece to see its moves and click a square to move. All the rules apply: castling, en passant, promotion, check and checkmate. The host picks the clock. A rematch swaps colours.',
+    lobbyOpts: {
+      hide: ['rounds', 'time', 'map'],
+      host: [{ key: 'clock', label: 'CLOCK', def: '5', choices: [['3', '3 min + 2s'], ['5', '5 min + 3s'], ['10', '10 min + 5s'], ['0', 'No clock']].map(([id, name]) => ({ id, name })) }],
     },
   }),
 ];
