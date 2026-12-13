@@ -15,6 +15,7 @@ import chess from './chess.js';
 import ludo from './ludo.js';
 import snakes from './snakes.js';
 import darts, { MODES as DART_MODES } from './darts.js';
+import archery from './archery.js';
 import { TRACKS, buildTrack, ROAD } from './tracks.js';
 import { CAR_STYLES, drawCar } from './cars.js';
 import { MAPS, WEAPONS, PRIMARIES, SECONDARIES, THROWABLES, THROW_IDS, drawWeaponIcon, drawMapPreview } from './arena-data.js';
@@ -136,6 +137,15 @@ export const GAMES = [
       hide: ['rounds', 'time', 'map'],
       host: [{ key: 'dmode', label: 'GAME', def: '501', choices: Object.entries(DART_MODES).map(([id, m]) => ({ id, name: m.name })) }],
     },
+  }),
+  card({
+    ...archery,
+    id: 'archery', name: 'Neon Archery', category: 'ARCHERY · 1–10 PLAYERS', accent: 'amber',
+    art: 'linear-gradient(135deg, #ffb020 0%, #3a0f6b 71.4%)', icon: '/img/icons/archery.svg',
+    blurb: 'Draw, hold your breath, loose. Beat the wind for the gold.',
+    players: '1–10 players', mins: '5 min',
+    howto: 'Everyone shoots at the same time. Each end is 3 arrows, and every end moves the target further back with new wind. Hold the mouse to draw the bow and release to shoot. A full draw flies flattest, but hold too long and you start to shake. Aim high for distance and into the wind. Highest total wins, with X (inner 10) as the tiebreak.',
+    lobbyOpts: { hide: ['time', 'map'], labels: { rounds: 'ENDS' } },
   }),
 ];
 

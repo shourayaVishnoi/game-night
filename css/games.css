@@ -204,3 +204,16 @@
 .dt-help { font-size: 13px; margin: 0; }
 .dt-over { border-radius: 16px; } .dt-over.hidden { display: none; }
 @media (max-width: 900px) { .dt { grid-template-columns: 1fr; } }
+/* ---------- Neon Archery ---------- */
+.ar-wrap canvas { cursor: none; }
+.ar-wind { position: absolute; right: 14px; top: 12px; display: flex; gap: 8px; align-items: center; padding: 6px 12px; border-radius: 10px; background: rgba(7, 6, 26, .78); border: 1px solid var(--border); pointer-events: none; }
+.ar-wind span { font: 700 11px var(--display); color: var(--muted); letter-spacing: 1px; }
+.ar-wind b { font: 900 16px var(--display); color: var(--amber); }
+.ar-wind i { font-style: normal; font-size: 22px; color: var(--amber); line-height: 1; }
+.ar-quiver { position: absolute; left: 14px; bottom: 14px; display: flex; gap: 6px; pointer-events: none; }
+.ar-quiver span { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 10px; background: rgba(7, 6, 26, .8); border: 1px solid var(--cyan); font: 900 18px var(--display); }
+.ar-quiver span.gold { border-color: #ffd020; color: #ffd020; }
+.ar-quiver span.empty { border-style: dashed; border-color: var(--border); color: var(--muted); }
+.ar-pop { position: absolute; left: 50%; top: 14%; transform: translateX(-50%) scale(.6); opacity: 0; font: 900 44px var(--display); text-shadow: 0 0 18px var(--cyan); transition: opacity .2s, transform .25s; pointer-events: none; }
+.ar-pop.show { opacity: 1; transform: translateX(-50%) scale(1); }
+.ar-pop.gold { color: #ffd020; text-shadow: 0 0 20px #ffd020; } .ar-pop.miss { color: var(--magenta); }

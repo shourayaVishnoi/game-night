@@ -27,6 +27,7 @@ Live: https://game-night-xi.vercel.app
 | Neon Ludo (2–4 players) | Playable |
 | Snakes & Ladders (2–6 players) | Playable |
 | Neon Darts (2 players) | Playable |
+| Neon Archery (1–10 players) | Playable |
 
 ## Run locally
 ```
