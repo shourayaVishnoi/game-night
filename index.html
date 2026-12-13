@@ -4,86 +4,145 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Game Night</title>
-  <meta name="description" content="Play quick multiplayer party games with friends in your browser.">
+  <meta name="description" content="Spin up a private room, send your friends the code, and play party games in your browser.">
   <link rel="icon" type="image/png" href="/img/favicon-64.png">
   <link rel="apple-touch-icon" href="/img/logo-512.png">
   <meta property="og:image" content="/img/logo-512.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800;900&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="preload" href="/fonts/orbitron-latin-900-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/css/fonts.css">
   <link rel="stylesheet" href="/css/style.css">
 </head>
-<body>
-  <div class="bg-grid" aria-hidden="true"></div>
-  <div class="bg-glow" aria-hidden="true"></div>
-  <header class="topbar">
-    <a href="/" class="logo"><img src="/img/wordmark.webp" alt="Game Night" width="200" height="50"></a>
-    <div id="room-badge" class="room-badge hidden"></div>
+<body class="on-home">
+  <div class="glow g1" aria-hidden="true"></div>
+  <div class="glow g2" aria-hidden="true"></div>
+  <div class="glow g3" aria-hidden="true"></div>
+
+  <!-- ===== Top bar (home nav + room bar) ===== -->
+  <header class="nav">
+    <a href="/" class="logo"><span class="mark">GN</span><span class="logo-text">GAME NIGHT</span></a>
+
+    <nav class="links home-only">
+      <a href="#games">Games</a>
+      <a href="#how">How it works</a>
+      <button id="nav-join" class="btn secondary">JOIN WITH CODE</button>
+    </nav>
+
+    <div class="room-pill room-only">
+      <span class="room-label">ROOM</span>
+      <span id="room-code" class="room-code"></span>
+      <button id="copy-link" class="btn secondary sm">COPY INVITE LINK</button>
+    </div>
+    <button id="leave-room" class="btn ghost room-only">LEAVE</button>
   </header>
 
-  <!-- Home -->
-  <main id="screen-home" class="screen">
-    <section class="hero">
+  <!-- ===== Home ===== -->
+  <main id="screen-home">
+    <section class="hero wrap">
       <div class="hero-copy">
-        <span class="eyebrow">● LIVE · BROWSER MULTIPLAYER</span>
-        <h1>Squad up.<br><span class="grad">Play together.</span></h1>
-        <p>Spin up a private room, drop the code in your group chat, and jump into fast party games. No downloads, no sign-ups.</p>
-        <div class="chips"><span>⚡ Instant rooms</span><span>👥 Up to 8 players</span><span>📱 Phone &amp; desktop</span></div>
-      </div>
-      <div class="panel join-card">
-        <div class="panel-title">PLAYER SETUP</div>
-        <label for="name-input">Nickname</label>
-        <input id="name-input" maxlength="16" placeholder="Enter your gamer tag" autocomplete="off">
-        <button id="create-btn" class="btn primary big">▶ CREATE ROOM</button>
-        <div class="divider"><span>or join with a code</span></div>
-        <div class="row">
-          <input id="code-input" maxlength="5" placeholder="XXXXX" autocomplete="off" class="code">
-          <button id="join-btn" class="btn neon">JOIN</button>
+        <span class="eyebrow"><i></i>PARTY GAMES · NO DOWNLOADS · FREE</span>
+        <h1>PLAY TOGETHER.<br><span class="grad">WIN LOUDER.</span></h1>
+        <p class="lead">Spin up a private room, send your friends the code, and jump into drawing duels, turf wars, races and arena battles. All in your browser.</p>
+        <div class="stats">
+          <div><b class="c-cyan">4</b><span>GAMES</span></div>
+          <div><b class="c-magenta">10</b><span>PLAYERS / ROOM</span></div>
+          <div><b class="c-lime">0</b><span>SIGN-UPS NEEDED</span></div>
         </div>
-        <p id="home-error" class="error"></p>
+      </div>
+
+      <div class="join-panel">
+        <h2>START A GAME NIGHT</h2>
+        <label class="field-label" for="name-input">YOUR NICKNAME</label>
+        <input id="name-input" class="field active" maxlength="16" placeholder="NovaX" autocomplete="off">
+        <button id="create-btn" class="btn primary block">CREATE ROOM</button>
+        <div class="divider"><span>OR JOIN A FRIEND</span></div>
+        <div class="join-row">
+          <input id="code-input" class="field code" maxlength="5" placeholder="ROOM CODE" autocomplete="off">
+          <button id="join-btn" class="btn secondary">JOIN</button>
+        </div>
+        <p id="home-error" class="error" role="alert"></p>
       </div>
     </section>
-    <h2 class="section-title"><span>//</span> THE ARCADE</h2>
-    <section class="game-grid" id="home-games"></section>
+
+    <div class="neon-grid" aria-hidden="true"></div>
+
+    <section id="games" class="games wrap">
+      <div class="section-head">
+        <div>
+          <span class="kicker">PICK YOUR ARENA</span>
+          <h2>Choose a game</h2>
+        </div>
+        <span class="muted">More games coming soon →</span>
+      </div>
+      <div id="home-games" class="card-grid"></div>
+    </section>
+
+    <section id="how" class="how wrap">
+      <h2>Three steps to chaos</h2>
+      <div class="steps">
+        <div class="step"><b class="c-cyan">01</b><h3>Pick a nickname</h3><p>No accounts, no passwords. Just a name your friends will recognize.</p></div>
+        <div class="step"><b class="c-magenta">02</b><h3>Share the room code</h3><p>Send a short code or a link. Friends join in one click.</p></div>
+        <div class="step"><b class="c-lime">03</b><h3>Play and trash-talk</h3><p>Switch games anytime. Chat with the whole room while you play.</p></div>
+      </div>
+    </section>
+
+    <footer class="footer wrap">
+      <span class="foot-logo">GAME NIGHT</span>
+      <span>Made for friends who refuse to lose.</span>
+    </footer>
   </main>
 
-  <!-- Lobby / in-room -->
-  <main id="screen-room" class="screen hidden">
-    <div class="room-layout">
-      <aside class="side">
-        <div class="panel">
-          <h3>Room <span id="room-code" class="code-text"></span></h3>
-          <button id="copy-link" class="btn small">Copy invite link</button>
-          <h4>Players</h4>
-          <ul id="player-list" class="players"></ul>
-        </div>
-        <div class="panel chat">
-          <h4>Chat</h4>
-          <div id="chat-log" class="chat-log"></div>
-          <form id="chat-form" class="row">
-            <input id="chat-input" maxlength="120" placeholder="Say something…" autocomplete="off">
-            <button class="btn small">Send</button>
-          </form>
-        </div>
-      </aside>
-      <section class="stage">
-        <div id="picker" class="panel">
-          <h3>Pick a game</h3>
-          <p id="picker-hint" class="muted"></p>
-          <div id="picker-grid" class="game-grid"></div>
-        </div>
-        <div id="game-area" class="panel hidden">
-          <div class="game-head">
-            <h3 id="game-title"></h3>
-            <button id="leave-game" class="btn small">Back to lobby</button>
-          </div>
-          <div id="game-root"></div>
-        </div>
+  <!-- ===== Room ===== -->
+  <main id="screen-room" class="room hidden">
+    <aside class="sidebar">
+      <section class="panel players-panel">
+        <div class="panel-head"><h3>PLAYERS</h3><span id="player-count" class="c-cyan count"></span></div>
+        <ul id="player-list" class="player-list"></ul>
+        <button id="invite-slot" class="invite-slot">+ Invite more friends</button>
       </section>
-    </div>
+      <section class="panel chat-panel">
+        <h3>CHAT</h3>
+        <div id="chat-log" class="chat-log"></div>
+        <form id="chat-form" class="chat-input">
+          <input id="chat-input" maxlength="120" placeholder="Say something…" autocomplete="off">
+          <button class="send">SEND</button>
+        </form>
+      </section>
+    </aside>
+
+    <section class="panel stage">
+      <div id="picker" class="picker">
+        <div>
+          <span class="kicker">HOST PICKS THE GAME</span>
+          <h2>What are we playing?</h2>
+        </div>
+        <div id="tiles" class="tiles"></div>
+        <div class="settings">
+          <div class="setting"><span class="field-label">ROUNDS</span><div class="segment" data-key="rounds"></div></div>
+          <div class="setting"><span class="field-label">ROUND TIME</span><div class="segment" data-key="time"></div></div>
+          <div class="setting"><span class="field-label">MAP SIZE</span><div class="segment" data-key="map"></div></div>
+        </div>
+        <div id="howto" class="howto"><span class="howto-title"></span><p></p></div>
+        <div class="warmup-row">
+          <span class="muted">Waiting for friends? Bounce around in the warm-up.</span>
+          <button id="warmup-btn" class="btn secondary sm">PLAY WARM-UP</button>
+        </div>
+        <div class="spacer"></div>
+        <div class="start-row">
+          <div class="status"><i id="status-dot"></i><span id="status-text"></span></div>
+          <button id="start-btn" class="btn primary lg">START GAME</button>
+        </div>
+      </div>
+
+      <div id="game-area" class="game-area hidden">
+        <div class="game-head">
+          <h2 id="game-title"></h2>
+          <button id="leave-game" class="btn ghost sm">BACK TO LOBBY</button>
+        </div>
+        <div id="game-root"></div>
+      </div>
+    </section>
   </main>
 
-  <footer class="footer">Made for game nights · Rooms are peer-to-peer and close when the host leaves</footer>
   <div id="toast" class="toast hidden"></div>
 
   <script src="/vendor/peerjs.min.js"></script>

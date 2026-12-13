@@ -5,7 +5,9 @@
 
 const PREFIX = 'gamenight-v1-';
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-export const COLORS = ['#00f0ff', '#ff2bd6', '#b6ff3b', '#ffb020', '#a970ff', '#ff6b3d', '#3dffb5', '#fff35c'];
+// Each player gets a colour and a gradient partner for their avatar (from the Figma player chips).
+export const COLORS = ['#00f0ff', '#ff2bd6', '#b6ff3b', '#ffb020', '#7b2cff', '#ff5c5c', '#3dffb5', '#fff35c', '#5c8bff', '#ff8a1f'];
+export const AVATAR_END = ['#7b2cff', '#ffb020', '#00f0ff', '#ff2bd6', '#ff2bd6', '#ffb020', '#00f0ff', '#ff2bd6', '#00f0ff', '#7b2cff'];
 
 export function makeCode() {
   let s = '';

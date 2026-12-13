@@ -2,11 +2,18 @@
 
 Online multiplayer party games that run in the browser. Create a room, share the 5-letter code, and play.
 
+Live: https://game-night-xi.vercel.app
+
 ## How it works
-- Static site (plain HTML, CSS and ES modules, no build step), hosted on Vercel.
-- Real-time play is peer-to-peer over WebRTC using [PeerJS](https://peerjs.com). The player who creates a room is the host and runs the game logic; everyone else connects to the host. The room closes when the host leaves.
-- `js/net.js` — room networking (`Room` class: host/join, send, broadcast, handlers).
-- `js/games/` — one module per game, registered in `js/games/index.js`.
+- Static site (plain HTML, CSS and ES modules, no build step), hosted on Vercel. Every push to `main` deploys.
+- Real-time play is peer-to-peer over WebRTC using [PeerJS](https://peerjs.com) (vendored in `vendor/`). The player who creates a room is the host and runs the game and lobby logic; everyone else connects to the host. The room closes when the host leaves.
+- UI implemented from the Figma "Neon Arcade" mockups (Home and Room Lobby frames). Fonts (Orbitron, Chakra Petch) are self-hosted in `fonts/`.
+
+## Code map
+- `js/net.js` — `Room` class: host/join, `send` (to host), `broadcast` (host to all), handlers.
+- `js/app.js` — home page, lobby (players, ready-up, game pick, settings), chat.
+- `js/games/index.js` — game registry and card data. Add a game by writing a module with `start(ctx)` and setting `ready: true`.
+- `js/games/warmup.js` — Bumper Warm-up, the first playable game.
 
 ## Games
 | Game | Status |
@@ -19,6 +26,6 @@ Online multiplayer party games that run in the browser. Create a room, share the
 
 ## Run locally
 ```
-npx serve .
+python3 -m http.server 8000
 ```
-Then open the printed URL in two browser windows.
+Then open http://localhost:8000 in two browser windows.
