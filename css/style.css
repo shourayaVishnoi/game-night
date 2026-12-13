@@ -49,6 +49,7 @@ html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--te
   padding: 14px 28px; backdrop-filter: blur(12px);
   background: rgba(7, 6, 15, .6); border-bottom: 1px solid var(--line);
 }
+.logo img { display: block; height: 46px; width: auto; mix-blend-mode: screen; }
 .logo { display: flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; font: 900 1.15rem var(--display); letter-spacing: 2px; }
 .logo span { color: var(--pink); text-shadow: 0 0 12px var(--pink); }
 .logo-mark {
@@ -138,7 +139,9 @@ input.code { text-transform: uppercase; letter-spacing: 6px; font: 800 1.05rem v
   background: var(--panel-solid); border: 1px solid var(--line); border-radius: var(--radius);
   transition: transform .2s, box-shadow .2s, border-color .2s;
 }
-.game-card .cover { position: relative; height: 120px; display: grid; place-items: center; overflow: hidden; }
+.game-card .cover { position: relative; aspect-ratio: 16 / 9; display: grid; place-items: center; overflow: hidden; }
+.game-card .cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .3s; }
+.game-card:hover .cover img { transform: scale(1.06); }
 .game-card .cover::after {
   content: ''; position: absolute; inset: 0;
   background: repeating-linear-gradient(0deg, rgba(0, 0, 0, .12) 0 2px, transparent 2px 4px);

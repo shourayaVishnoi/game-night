@@ -18,7 +18,7 @@ function renderGameCards(container, clickable) {
   for (const g of GAMES) {
     const el = document.createElement(clickable ? 'button' : 'div');
     el.className = 'game-card' + (g.ready ? ' ready' : '');
-    el.innerHTML = `<div class="cover" style="background:${g.art}"><span class="emoji">${g.emoji}</span>
+    el.innerHTML = `<div class="cover" style="background:${g.art}">${g.cover ? `<img src="${g.cover}" alt="" loading="lazy">` : `<span class="emoji">${g.emoji}</span>`}
         <span class="tag">${g.ready ? '● PLAYABLE' : 'COMING SOON'}</span></div>
       <div class="info"><h4>${esc(g.name)}</h4><p>${esc(g.blurb)}</p></div>`;
     if (clickable) {

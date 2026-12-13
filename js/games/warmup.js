@@ -9,6 +9,7 @@ export default {
   emoji: '🫧',
   blurb: 'Bounce around and bump your friends while you wait for everyone.',
   ready: true,
+  cover: '/img/bumper-warm-up.webp',
   art: 'linear-gradient(135deg,#00f5a0,#00b4d8)',
   start({ room, root }) {
     root.innerHTML = `<p class="muted">Move with WASD / arrow keys, or drag on touch screens.</p>
