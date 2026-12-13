@@ -221,6 +221,21 @@ h1 { margin: 24px 0 16px; font: 900 clamp(40px, 5vw, 68px)/1.12 var(--display); 
 .in-game .room { padding-top: 16px; }
 
 /* ---------- per-game accents (after components so they win) ---------- */
+
+/* Per-game lobby options (track, car, map, loadout) */
+.game-opts { display: flex; flex-direction: column; gap: 14px; padding: 16px 20px; background: var(--bg); border: 1px solid var(--border); border-radius: 14px; }
+.opt-group { display: flex; flex-direction: column; gap: 8px; }
+.game-opts .cw-head .field-label { color: var(--accent, var(--cyan)); }
+.opt-cur { color: var(--text); }
+.opt-row { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px; }
+.opt { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 10px; background: var(--panel); border: 1.5px solid var(--border); border-radius: 12px; color: var(--muted); font: 700 12px var(--ui); letter-spacing: .5px; cursor: pointer; transition: border-color .15s, transform .15s, box-shadow .15s; }
+.opt:not(:disabled):hover { border-color: var(--accent, var(--cyan)); transform: translateY(-2px); }
+.opt.on { border-color: var(--accent, var(--cyan)); color: var(--text); box-shadow: 0 0 14px color-mix(in srgb, var(--accent, var(--cyan)) 40%, transparent); }
+.opt:disabled { cursor: default; }
+.opt:disabled:not(.on) { opacity: .6; }
+.opt canvas { display: block; }
+.setting.hidden { display: none; }
+
 .accent-magenta { --accent: var(--magenta); }
 .accent-lime { --accent: var(--lime); }
 .accent-amber { --accent: var(--amber); }

@@ -1,38 +1,18 @@
 // Turbo Rush: top-down arcade racing.
 // Each player drives their own car locally (instant controls) and streams its
 // position; the host runs the countdown, finish order and results.
+// The road has solid walls: cars slide along them instead of leaving the track.
+import { ROAD, buildTrack } from './tracks.js';
+import { drawCar } from './cars.js';
 
 const VW = 960, VH = 600;
-const ROAD = 150;                // road width in px
 const SEND_MS = 50;
-// Track centrelines in 0..1 space (closed loops). Map size picks the track.
-const TRACKS = {
-  S: { name: 'Neon Oval', size: [2200, 1400], pts: [[.15, .5], [.2, .2], [.5, .12], [.8, .2], [.86, .5], [.8, .8], [.5, .88], [.2, .8]] },
-  M: { name: 'Pixel Pass', size: [3000, 2000], pts: [[.12, .55], [.12, .2], [.35, .12], [.5, .3], [.65, .12], [.88, .2], [.88, .55], [.7, .62], [.85, .85], [.5, .9], [.3, .75], [.15, .85]] },
-  L: { name: 'Hyper Loop', size: [3800, 2500], pts: [[.08, .5], [.1, .15], [.3, .1], [.38, .35], [.5, .15], [.7, .08], [.92, .18], [.85, .45], [.65, .45], [.6, .62], [.9, .7], [.88, .9], [.55, .92], [.4, .72], [.25, .9], [.08, .82]] },
-};
+const ZOOM = 0.85;
+const CAR_R = 15;                 // collision radius against walls and cars
+const WALL = ROAD / 2 - CAR_R;    // furthest a car centre may be from the centreline
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ord = (n) => n + (['th', 'st', 'nd', 'rd'][(n % 100 > 10 && n % 100 < 14) ? 0 : n % 10] || 'th');
-const fmtT = (ms) => { const s = ms / 1000; return `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`; };
-
-function buildTrack(key) {
-  const t = TRACKS[key] || TRACKS.M;
-  const [TW, TH] = t.size;
-  const P = t.pts.map(([x, y]) => [x * TW, y * TH]);
-  const out = [];
-  const n = P.length, STEPS = 24;
-  for (let i = 0; i < n; i++) {
-    const p0 = P[(i - 1 + n) % n], p1 = P[i], p2 = P[(i + 1) % n], p3 = P[(i + 2) % n];
-    for (let s = 0; s < STEPS; s++) {
-      const u = s / STEPS, u2 = u * u, u3 = u2 * u;
-      out.push([0, 1].map((k) => 0.5 * ((2 * p1[k]) + (-p0[k] + p2[k]) * u + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * u2 + (-p0[k] + 3 * p1[k] - 3 * p2[k] + p3[k]) * u3)));
-    }
-  }
-  // boost pads every ~1/5 of the lap, on straight-ish parts
-  const pads = [];
-  for (let k = 1; k <= 4; k++) pads.push(Math.floor((out.length * k) / 5) + 6);
-  return { ...t, W: TW, H: TH, line: out, N: out.length, pads };
-}
+const fmtT = (ms) => { const s = Math.max(0, ms) / 1000; return `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`; };
 
 export default {
   id: 'racer',
@@ -47,49 +27,56 @@ export default {
   },
 };
 
+const carsFrom = (s) => s?.cars || Object.fromEntries(Object.entries(s?.picks || {}).map(([id, p]) => [id, p && p.car]).filter((e) => e[1]));
+
 /* ============================ HOST ============================ */
 function runHost(room, settings) {
   const laps = settings?.rounds || 3;
-  const map = settings?.map || 'M';
-  const grid = Object.keys(room.players);              // starting order
-  let phase = 'countdown', startAt = Date.now() + 4000, firstFinish = 0;
-  const cars = {};                                      // id -> latest state array
-  const finished = [];                                  // [{id, time}]
+  const track = settings?.track || 'oval';
+  const cars = carsFrom(settings);
+  const grid = Object.keys(room.players);
+  let phase = 'countdown', firstFinish = 0;
+  const pos = {};
+  const finished = [];
+  let goTimer;
 
-  const begin = () => room.broadcast({ t: 'tr-setup', map, laps, grid, startAt: 4000 });
-  begin();
+  const begin = () => {
+    room.broadcast({ t: 'tr-setup', track, laps, grid, cars, countdown: 4000 });
+    clearTimeout(goTimer); goTimer = setTimeout(() => { phase = 'race'; }, 4000);
+  };
 
   const relay = setInterval(() => {
-    if (phase === 'race' && (finished.length && (Date.now() - firstFinish > 30000 || Object.keys(room.players).every((id) => finished.some((f) => f.id === id))))) end();
-    room.broadcast({ t: 'tr-cars', cars, phase, finished });
+    if (phase === 'race' && finished.length) {
+      const everyone = Object.keys(room.players).every((id) => finished.some((f) => f.id === id));
+      if (everyone || Date.now() - firstFinish > 30000) end();
+    }
+    room.broadcast({ t: 'tr-cars', cars: pos, phase, finished });
   }, SEND_MS);
-  const go = setTimeout(() => { phase = 'race'; }, 4000);
 
   function end() {
     if (phase === 'over') return;
     phase = 'over';
     const rest = Object.keys(room.players).filter((id) => !finished.some((f) => f.id === id))
-      .sort((a, b) => ((cars[b] && cars[b][5]) || 0) - ((cars[a] && cars[a][5]) || 0));
+      .sort((a, b) => ((pos[b] && pos[b][5]) || 0) - ((pos[a] && pos[a][5]) || 0));
     room.broadcast({ t: 'tr-over', finished, dnf: rest });
   }
 
   const off = room.onHost((msg, from) => {
-    if (msg.t === 'tr-pos') cars[from] = msg.s;
+    if (msg.t === 'tr-pos' && Array.isArray(msg.s)) pos[from] = msg.s;
     if (msg.t === 'tr-finish' && phase === 'race' && !finished.some((f) => f.id === from)) {
-      finished.push({ id: from, time: +msg.time || 0 });
+      finished.push({ id: from, time: +msg.time || 0, best: +msg.best || 0 });
       if (finished.length === 1) firstFinish = Date.now();
     }
-    if (msg.t === 'left') delete cars[from];
+    if (msg.t === 'left') delete pos[from];
     if (msg.t === 'tr-again' && from === room.myId && phase === 'over') {
-      for (const k of Object.keys(cars)) delete cars[k];
+      for (const k of Object.keys(pos)) delete pos[k];
       finished.length = 0; phase = 'countdown';
       grid.length = 0; grid.push(...Object.keys(room.players));
-      startAt = Date.now() + 4000;
       begin();
-      setTimeout(() => { phase = 'race'; }, 4000);
     }
   });
-  return () => { clearInterval(relay); clearTimeout(go); off(); };
+  begin();
+  return () => { clearInterval(relay); clearTimeout(goTimer); off(); };
 }
 
 /* ============================ CLIENT ============================ */
@@ -100,83 +87,108 @@ function runClient(room, root, settings) {
       <canvas width="${VW}" height="${VH}"></canvas>
       <div class="hud-tl"><div class="hud-pill tr-lap">LAP 1/3</div><ol class="hud-board"></ol></div>
       <div class="hud-center tr-pos"></div>
-      <div class="hud-feed"></div>
+      <div class="hud-feed tr-times"></div>
       <div class="tr-speed"><b>0</b><span>KM/H</span></div>
+      <div class="tr-wrong hidden">WRONG WAY</div>
       <div class="hud-overlay hidden"></div>
     </div>
-    <p class="muted hud-help">W / ↑ accelerate · S / ↓ brake &amp; reverse · A D / ← → steer · Space to drift. Hit the amber pads for a boost. Touch: hold the left or right side of the screen to steer.</p>
+    <p class="muted hud-help">W / ↑ accelerate · S / ↓ brake &amp; reverse · A D / ← → steer · Space to drift. Amber pads boost you. Touch: hold left or right side to steer (gas is automatic).</p>
   </div>`;
   const $ = (s) => root.querySelector(s);
   const canvas = $('canvas'), ctx = canvas.getContext('2d');
   const overlay = $('.hud-overlay');
   const cleanups = [];
 
-  let T = buildTrack(settings?.map || 'M');
+  let T = buildTrack(settings?.track || 'oval');
   let laps = settings?.rounds || 3;
+  let carStyles = carsFrom(settings);
   let phase = 'countdown', goAt = performance.now() + 4000, raceStart = 0;
   let others = {}, prevOthers = {}, othersAt = performance.now(), finished = [];
-  const me = { x: 0, y: 0, a: 0, v: 0, prog: 0, idx: 0, boost: 0, done: false, finishMs: 0 };
-  let trackLayer = null;
+  const me = { x: 0, y: 0, a: 0, vx: 0, vy: 0, prog: 0, idx: 0, boost: 0, done: false, finishMs: 0, lapStart: 0, best: 0, last: 0, lap: 0, wrong: 0 };
+  let trackLayer = null, skidLayer = null, skidCtx = null;
+  let shake = 0;
 
   const color = (id) => (room.players[id] ? room.players[id].color : '#888');
   const name = (id) => (room.players[id] ? room.players[id].name : '?');
+  const styleOf = (id) => carStyles[id] || 'sport';
 
-  function placeOnGrid(gridOrder) {
-    const slot = Math.max(0, gridOrder.indexOf(room.myId));
-    const back = 3 + Math.floor(slot / 2) * 3;           // rows behind the line
+  function placeOnGrid(order) {
+    const slot = Math.max(0, order.indexOf(room.myId));
+    const back = 4 + Math.floor(slot / 2) * 4;          // samples behind the start line (14px each)
     const i = (T.N - back) % T.N;
     const [x0, y0] = T.line[i], [x1, y1] = T.line[(i + 1) % T.N];
     const a = Math.atan2(y1 - y0, x1 - x0);
     const side = (slot % 2 ? 1 : -1) * ROAD * 0.22;
-    me.x = x0 - Math.sin(a) * side; me.y = y0 + Math.cos(a) * side; me.a = a; me.v = 0;
-    me.idx = i; me.prog = -back; me.boost = 0; me.done = false; me.finishMs = 0;
+    Object.assign(me, { x: x0 - Math.sin(a) * side, y: y0 + Math.cos(a) * side, a, vx: 0, vy: 0, idx: i, prog: -back, boost: 0,
+      done: false, finishMs: 0, lapStart: 0, best: 0, last: 0, lap: 0, wrong: 0 });
   }
 
   function renderTrackLayer() {
     trackLayer = document.createElement('canvas');
     trackLayer.width = T.W; trackLayer.height = T.H;
+    skidLayer = document.createElement('canvas');
+    skidLayer.width = T.W; skidLayer.height = T.H;
+    skidCtx = skidLayer.getContext('2d');
     const c = trackLayer.getContext('2d');
-    // ground
-    c.fillStyle = '#0b0a22'; c.fillRect(0, 0, T.W, T.H);
-    c.strokeStyle = 'rgba(123,44,255,.10)'; c.lineWidth = 1;
-    for (let x = 0; x < T.W; x += 80) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, T.H); c.stroke(); }
-    for (let y = 0; y < T.H; y += 80) { c.beginPath(); c.moveTo(0, y); c.lineTo(T.W, y); c.stroke(); }
+    c.fillStyle = '#0a0920'; c.fillRect(0, 0, T.W, T.H);
+    c.strokeStyle = 'rgba(123,44,255,.12)'; c.lineWidth = 2;
+    for (let x = 0; x < T.W; x += 100) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, T.H); c.stroke(); }
+    for (let y = 0; y < T.H; y += 100) { c.beginPath(); c.moveTo(0, y); c.lineTo(T.W, y); c.stroke(); }
     const path = () => { c.beginPath(); T.line.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); };
     c.lineJoin = 'round'; c.lineCap = 'round';
-    // glowing curbs
-    path(); c.strokeStyle = '#ff2bd6'; c.lineWidth = ROAD + 14; c.shadowColor = '#ff2bd6'; c.shadowBlur = 24; c.stroke(); c.shadowBlur = 0;
-    path(); c.strokeStyle = '#00f0ff'; c.lineWidth = ROAD + 6; c.stroke();
-    path(); c.strokeStyle = '#1a1740'; c.lineWidth = ROAD; c.stroke();
+    // walls: glowing barrier outside the road
+    path(); c.strokeStyle = '#ff2bd6'; c.lineWidth = ROAD + 22; c.shadowColor = '#ff2bd6'; c.shadowBlur = 26; c.stroke(); c.shadowBlur = 0;
+    // red/white rumble strips
+    path(); c.strokeStyle = '#f4f2ff'; c.lineWidth = ROAD + 10; c.stroke();
+    path(); c.setLineDash([26, 26]); c.strokeStyle = '#ff2bd6'; c.lineWidth = ROAD + 10; c.stroke(); c.setLineDash([]);
+    // asphalt
+    path(); c.strokeStyle = '#1b1842'; c.lineWidth = ROAD; c.stroke();
+    path(); c.strokeStyle = 'rgba(0,240,255,.35)'; c.lineWidth = ROAD - 14; c.stroke();
+    path(); c.strokeStyle = '#1b1842'; c.lineWidth = ROAD - 18; c.stroke();
     // centre dashes
-    path(); c.setLineDash([28, 34]); c.strokeStyle = 'rgba(244,242,255,.25)'; c.lineWidth = 4; c.stroke(); c.setLineDash([]);
+    path(); c.setLineDash([34, 40]); c.strokeStyle = 'rgba(244,242,255,.22)'; c.lineWidth = 4; c.stroke(); c.setLineDash([]);
+    // direction arrows every so often
+    for (let i = 20; i < T.N; i += 60) {
+      const [x0, y0] = T.line[i], [x1, y1] = T.line[(i + 1) % T.N];
+      c.save(); c.translate(x0, y0); c.rotate(Math.atan2(y1 - y0, x1 - x0));
+      c.strokeStyle = 'rgba(0,240,255,.25)'; c.lineWidth = 6; c.beginPath(); c.moveTo(-12, -22); c.lineTo(10, 0); c.lineTo(-12, 22); c.stroke();
+      c.restore();
+    }
     // boost pads
     for (const pi of T.pads) {
       const [x0, y0] = T.line[pi], [x1, y1] = T.line[(pi + 1) % T.N];
-      const a = Math.atan2(y1 - y0, x1 - x0);
-      c.save(); c.translate(x0, y0); c.rotate(a);
-      c.fillStyle = 'rgba(255,176,32,.25)'; c.fillRect(-40, -ROAD / 2 + 14, 80, ROAD - 28);
-      c.strokeStyle = '#ffb020'; c.lineWidth = 6; c.shadowColor = '#ffb020'; c.shadowBlur = 12;
-      for (let k = -1; k <= 1; k++) { c.beginPath(); c.moveTo(k * 22 - 8, -24); c.lineTo(k * 22 + 8, 0); c.lineTo(k * 22 - 8, 24); c.stroke(); }
+      c.save(); c.translate(x0, y0); c.rotate(Math.atan2(y1 - y0, x1 - x0));
+      c.fillStyle = 'rgba(255,176,32,.22)'; c.fillRect(-50, -ROAD / 2 + 24, 100, ROAD - 48);
+      c.strokeStyle = '#ffb020'; c.lineWidth = 7; c.shadowColor = '#ffb020'; c.shadowBlur = 14;
+      for (let k = -1; k <= 1; k++) { c.beginPath(); c.moveTo(k * 26 - 9, -28); c.lineTo(k * 26 + 9, 0); c.lineTo(k * 26 - 9, 28); c.stroke(); }
       c.restore();
     }
-    // start / finish line (checkered)
+    // start / finish
     const [sx, sy] = T.line[0], [nx, ny] = T.line[1];
-    const sa = Math.atan2(ny - sy, nx - sx);
-    c.save(); c.translate(sx, sy); c.rotate(sa);
-    const sq = 12;
-    for (let r = 0; r < 2; r++) for (let k = -ROAD / 2; k < ROAD / 2; k += sq) {
-      c.fillStyle = ((k / sq + r) | 0) % 2 ? '#fff' : '#111'; c.fillRect(r * sq - sq, k, sq, sq);
+    c.save(); c.translate(sx, sy); c.rotate(Math.atan2(ny - sy, nx - sx));
+    const sq = 12.5;
+    for (let r = 0; r < 3; r++) for (let k = 0; k < ROAD / sq; k++) {
+      c.fillStyle = (k + r) % 2 ? '#f4f2ff' : '#07061a'; c.fillRect(-r * sq, -ROAD / 2 + k * sq, sq, sq);
     }
+    // grid boxes
+    c.strokeStyle = 'rgba(244,242,255,.35)'; c.lineWidth = 3;
+    for (let r = 0; r < 4; r++) for (const sd of [-1, 1]) c.strokeRect(-(4 + r * 4) * 14 - 22, sd * ROAD * 0.22 - 16, 44, 32);
     c.restore();
   }
 
-  function nearest(x, y) {
-    let best = me.idx, bd = Infinity;
-    for (let k = -25; k <= 25; k++) {
-      const i = (me.idx + k + T.N) % T.N; const [px, py] = T.line[i];
-      const d = (px - x) ** 2 + (py - y) ** 2; if (d < bd) { bd = d; best = i; }
+  // nearest point on the centreline near the car's last known index
+  function project(x, y) {
+    let best = null;
+    for (let k = -14; k <= 14; k++) {
+      const i = (me.idx + k + T.N) % T.N, j = (i + 1) % T.N;
+      const [ax, ay] = T.line[i], [bx, by] = T.line[j];
+      const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2));
+      const px = ax + dx * t, py = ay + dy * t, d2 = (x - px) ** 2 + (y - py) ** 2;
+      if (!best || d2 < best.d2) best = { i, t, px, py, d2, tx: dx / Math.sqrt(L2), ty: dy / Math.sqrt(L2) };
     }
-    return [best, Math.sqrt(bd)];
+    best.d = Math.sqrt(best.d2);
+    return best;
   }
 
   /* ---------- input ---------- */
@@ -198,8 +210,9 @@ function runClient(room, root, settings) {
   /* ---------- network ---------- */
   cleanups.push(room.on((msg) => {
     if (msg.t === 'tr-setup') {
-      T = buildTrack(msg.map); laps = msg.laps; renderTrackLayer(); placeOnGrid(msg.grid);
-      phase = 'countdown'; goAt = performance.now() + msg.startAt; finished = [];
+      T = buildTrack(msg.track); laps = msg.laps; carStyles = msg.cars || {};
+      renderTrackLayer(); placeOnGrid(msg.grid);
+      phase = 'countdown'; goAt = performance.now() + msg.countdown; finished = [];
       overlay.classList.add('hidden');
     }
     if (msg.t === 'tr-cars') {
@@ -214,7 +227,7 @@ function runClient(room, root, settings) {
     overlay.classList.remove('hidden');
     const medals = ['🥇', '🥈', '🥉'];
     overlay.innerHTML = `<div class="hud-card"><h2>Race over</h2><ul>
-      ${fin.map((f, i) => `<li><span>${medals[i] || ord(i + 1)}</span><b style="color:${color(f.id)}">${esc(name(f.id))}</b><em>${fmtT(f.time)}</em></li>`).join('')}
+      ${fin.map((f, i) => `<li><span>${medals[i] || ord(i + 1)}</span><b style="color:${color(f.id)}">${esc(name(f.id))}</b><em>${fmtT(f.time)}</em><small>best lap ${f.best ? fmtT(f.best) : '—'}</small></li>`).join('')}
       ${dnf.map((id) => `<li><span>—</span><b style="color:${color(id)}">${esc(name(id))}</b><em class="muted">DNF</em></li>`).join('')}
     </ul>${room.isHost ? '<button class="btn primary tr-again">RACE AGAIN</button>' : '<p class="muted">Waiting for the host…</p>'}</div>`;
     const b = overlay.querySelector('.tr-again'); if (b) b.addEventListener('click', () => room.send({ t: 'tr-again' }));
@@ -222,124 +235,169 @@ function runClient(room, root, settings) {
 
   /* ---------- physics ---------- */
   let last = performance.now(), sendAcc = 0, raf;
-  function physics(dt) {
+  function physics(dt, now) {
     const up = keys.has('w') || keys.has('arrowup');
     const down = keys.has('s') || keys.has('arrowdown');
     let steer = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
     const drift = keys.has(' ');
     let touchGas = false;
-    for (const fx of touches.values()) { touchGas = true; steer += fx < 0.4 ? -1 : fx > 0.6 ? 1 : 0; }
+    for (const fx of touches.values()) { touchGas = true; steer += fx < 0.42 ? -1 : fx > 0.58 ? 1 : 0; }
     steer = Math.max(-1, Math.min(1, steer));
+    const gas = (up || touchGas) && !me.done;
 
-    const [idx, dist] = nearest(me.x, me.y);
-    const onRoad = dist < ROAD / 2;
-    const max = (onRoad ? 620 : 260) * (me.boost > 0 ? 1.45 : 1);
-    const accel = 520;
-    if ((up || touchGas) && !me.done) me.v += accel * dt;
-    else if (down && !me.done) me.v -= (me.v > 0 ? 900 : 300) * dt;
-    else me.v -= Math.sign(me.v) * Math.min(Math.abs(me.v), 220 * dt);
-    if (me.done) me.v *= 0.97;
-    me.v = Math.max(-180, Math.min(max, me.v > max ? me.v - 900 * dt : me.v));
-    const turn = (drift ? 3.4 : 2.6) * Math.min(1, Math.abs(me.v) / 220);
-    me.a += steer * turn * dt * Math.sign(me.v || 1);
-    // simple drift: velocity direction lags heading
-    me.vx = me.vx ?? 0; me.vy = me.vy ?? 0;
-    const tx = Math.cos(me.a) * me.v, ty = Math.sin(me.a) * me.v;
-    const grip = drift ? 2.2 : 9;
-    me.vx += (tx - me.vx) * Math.min(1, grip * dt); me.vy += (ty - me.vy) * Math.min(1, grip * dt);
+    const fx = Math.cos(me.a), fy = Math.sin(me.a);
+    let fwd = me.vx * fx + me.vy * fy;          // speed along heading
+    let side = -me.vx * fy + me.vy * fx;        // sideways slip
+    const max = me.boost > 0 ? 760 : 560;
+    if (gas) fwd += (fwd < max ? 520 : -300) * dt;
+    else if (down && !me.done) fwd -= (fwd > 0 ? 950 : 320) * dt;
+    else fwd -= Math.sign(fwd) * Math.min(Math.abs(fwd), 260 * dt);
+    if (me.done) fwd *= 0.97;
+    fwd = Math.max(-200, Math.min(max + 40, fwd));
+    // steering: sharper at low speed, smoother at top speed
+    const sp = Math.abs(fwd);
+    const turn = (drift ? 3.6 : 2.9) * Math.min(1, sp / 160) * (1 - Math.min(0.35, sp / 2400));
+    me.a += steer * turn * dt * Math.sign(fwd || 1);
+    // grip kills sideways slip (less when drifting)
+    side *= Math.max(0, 1 - (drift ? 2.2 : 11) * dt);
+    if (drift && Math.abs(steer) > 0) side += steer * sp * 0.9 * dt;
+    const nfx = Math.cos(me.a), nfy = Math.sin(me.a);
+    me.vx = nfx * fwd - nfy * side; me.vy = nfy * fwd + nfx * side;
     me.x += me.vx * dt; me.y += me.vy * dt;
-    me.x = Math.max(20, Math.min(T.W - 20, me.x)); me.y = Math.max(20, Math.min(T.H - 20, me.y));
 
-    // bump other cars
+    // walls
+    const pr = project(me.x, me.y);
+    if (pr.d > WALL) {
+      const nx = (me.x - pr.px) / pr.d, ny = (me.y - pr.py) / pr.d;   // outward normal
+      me.x = pr.px + nx * WALL; me.y = pr.py + ny * WALL;
+      const vn = me.vx * nx + me.vy * ny;
+      if (vn > 0) {
+        me.vx -= vn * nx * 1.35; me.vy -= vn * ny * 1.35;            // small bounce
+        const scrub = Math.min(0.5, vn / 900);
+        me.vx *= 1 - scrub; me.vy *= 1 - scrub;
+        if (vn > 160) shake = Math.min(10, vn / 60);
+      }
+    }
+    // other cars
     for (const [id, s] of Object.entries(others)) {
       if (id === room.myId || !s) continue;
       const dx = me.x - s[0], dy = me.y - s[1], d = Math.hypot(dx, dy);
-      if (d < 34 && d > 0) { me.x += (dx / d) * (34 - d); me.y += (dy / d) * (34 - d); me.v *= 0.92; }
+      if (d < CAR_R * 2.2 && d > 0) {
+        const push = CAR_R * 2.2 - d;
+        me.x += (dx / d) * push; me.y += (dy / d) * push;
+        me.vx += (dx / d) * 60; me.vy += (dy / d) * 60;
+      }
     }
     // boost pads
-    for (const pi of T.pads) if (Math.abs(idx - pi) <= 2 && onRoad) me.boost = 1.2;
+    const idx = project(me.x, me.y).i;
+    for (const pi of T.pads) if (Math.min(Math.abs(idx - pi), T.N - Math.abs(idx - pi)) <= 4) me.boost = 1.1;
     me.boost = Math.max(0, me.boost - dt);
 
-    // progress / laps
+    // skid marks
+    if (skidCtx && (Math.abs(side) > 120 || (down && sp > 250))) {
+      skidCtx.fillStyle = 'rgba(0,0,0,.35)';
+      for (const s of [-9, 9]) skidCtx.fillRect(me.x - Math.cos(me.a) * 16 - Math.sin(me.a) * s - 2, me.y - Math.sin(me.a) * 16 + Math.cos(me.a) * s - 2, 4, 4);
+    }
+
+    // progress, laps, wrong way
     let delta = idx - me.idx;
     if (delta > T.N / 2) delta -= T.N; if (delta < -T.N / 2) delta += T.N;
     me.prog += delta; me.idx = idx;
+    const along = me.vx * pr.tx + me.vy * pr.ty;
+    me.wrong = along < -80 ? me.wrong + dt : 0;
+    const lapNow = Math.floor(me.prog / T.N);
+    if (lapNow > me.lap && me.prog > 0) {
+      const lt = now - me.lapStart;
+      if (me.lap >= 0 && me.lapStart) { me.last = lt; me.best = me.best ? Math.min(me.best, lt) : lt; }
+      me.lap = lapNow; me.lapStart = now;
+    }
     if (!me.done && me.prog >= laps * T.N) {
-      me.done = true; me.finishMs = performance.now() - raceStart;
-      room.send({ t: 'tr-finish', time: Math.round(me.finishMs) });
+      me.done = true; me.finishMs = now - raceStart;
+      room.send({ t: 'tr-finish', time: Math.round(me.finishMs), best: Math.round(me.best) });
     }
   }
 
-  function lapNow() { return Math.max(1, Math.min(laps, Math.floor(me.prog / T.N) + 1)); }
-
   function draw(now) {
     raf = requestAnimationFrame(draw);
-    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    const dt = Math.min(0.033, (now - last) / 1000); last = now;
     if (!trackLayer) { renderTrackLayer(); placeOnGrid(Object.keys(room.players)); }
-    if (phase === 'countdown' && now >= goAt) { phase = 'race'; raceStart = now; }
-    if (phase === 'race' || (phase === 'over' && me.done)) physics(dt);
+    if (phase === 'countdown' && now >= goAt) { phase = 'race'; raceStart = now; me.lapStart = now; }
+    if (phase === 'race' || (phase === 'over' && me.done)) physics(dt, now);
 
     sendAcc += dt * 1000;
     if (sendAcc >= SEND_MS) {
       sendAcc = 0;
-      room.send({ t: 'tr-pos', s: [Math.round(me.x), Math.round(me.y), +me.a.toFixed(2), Math.round(me.v), me.boost > 0 ? 1 : 0, Math.round(me.prog)] });
+      room.send({ t: 'tr-pos', s: [Math.round(me.x), Math.round(me.y), +me.a.toFixed(2), Math.round(Math.hypot(me.vx, me.vy)), me.boost > 0 ? 1 : 0, Math.round(me.prog)] });
     }
 
-    const camX = me.x - VW / 2, camY = me.y - VH / 2;
+    // camera: look ahead in the direction of travel
+    const look = 0.35;
+    const cx = me.x + me.vx * look, cy = me.y + me.vy * look;
+    const sx = shake ? (Math.random() - 0.5) * shake : 0, sy = shake ? (Math.random() - 0.5) * shake : 0;
+    shake = Math.max(0, shake - dt * 30);
     ctx.fillStyle = '#07061a'; ctx.fillRect(0, 0, VW, VH);
-    ctx.save(); ctx.translate(-Math.round(camX), -Math.round(camY));
+    ctx.save();
+    ctx.translate(VW / 2 + sx, VH / 2 + sy); ctx.scale(ZOOM, ZOOM); ctx.translate(-cx, -cy);
     ctx.drawImage(trackLayer, 0, 0);
+    ctx.drawImage(skidLayer, 0, 0);
 
     const a = Math.min(1, (now - othersAt) / SEND_MS);
-    const drawCar = (x, y, ang, c, label, boosting) => {
+    const car = (x, y, ang, id, boosting) => {
       ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
-      if (boosting) { ctx.fillStyle = 'rgba(255,176,32,.7)'; ctx.beginPath(); ctx.moveTo(-22, -7); ctx.lineTo(-44 - Math.random() * 12, 0); ctx.lineTo(-22, 7); ctx.fill(); }
-      ctx.shadowColor = c; ctx.shadowBlur = 18; ctx.fillStyle = c;
-      ctx.beginPath(); ctx.roundRect(-22, -12, 44, 24, 7); ctx.fill(); ctx.shadowBlur = 0;
-      ctx.fillStyle = 'rgba(7,6,26,.75)'; ctx.beginPath(); ctx.roundRect(-2, -9, 14, 18, 4); ctx.fill();
-      ctx.fillStyle = '#fff'; ctx.fillRect(18, -10, 4, 5); ctx.fillRect(18, 5, 4, 5);
+      if (boosting) { ctx.fillStyle = 'rgba(255,176,32,.8)'; ctx.beginPath(); ctx.moveTo(-22, -6); ctx.lineTo(-46 - Math.random() * 16, 0); ctx.lineTo(-22, 6); ctx.fill(); }
+      drawCar(ctx, styleOf(id), color(id));
       ctx.restore();
-      ctx.fillStyle = '#fff'; ctx.font = '700 13px "Chakra Petch", sans-serif'; ctx.textAlign = 'center'; ctx.fillText(label, x, y - 26);
+      ctx.fillStyle = '#fff'; ctx.font = '700 14px "Chakra Petch", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(name(id), x, y - 30);
     };
     for (const [id, s] of Object.entries(others)) {
       if (id === room.myId || !s || !room.players[id]) continue;
       const p = prevOthers[id] || s;
-      drawCar(p[0] + (s[0] - p[0]) * a, p[1] + (s[1] - p[1]) * a, s[2], color(id), name(id), s[4]);
+      let da = s[2] - p[2]; da = Math.atan2(Math.sin(da), Math.cos(da));
+      car(p[0] + (s[0] - p[0]) * a, p[1] + (s[1] - p[1]) * a, p[2] + da * a, id, s[4]);
     }
-    drawCar(me.x, me.y, me.a, color(room.myId), name(room.myId), me.boost > 0);
+    car(me.x, me.y, me.a, room.myId, me.boost > 0);
     ctx.restore();
 
     // minimap
-    const mw = 170, mh = mw * T.H / T.W, mx = VW - mw - 14, my = VH - mh - 14;
-    ctx.fillStyle = 'rgba(7,6,26,.8)'; ctx.fillRect(mx - 4, my - 4, mw + 8, mh + 8);
-    ctx.strokeStyle = '#00f0ff88'; ctx.lineWidth = 3; ctx.beginPath();
+    const mw = 180, mh = mw * T.H / T.W, mx = VW - mw - 14, my = VH - mh - 14;
+    ctx.fillStyle = 'rgba(7,6,26,.85)'; ctx.fillRect(mx - 6, my - 6, mw + 12, mh + 12);
+    ctx.strokeStyle = '#ff2bd6aa'; ctx.lineWidth = 4; ctx.lineJoin = 'round'; ctx.beginPath();
     T.line.forEach(([x, y], i) => (i ? ctx.lineTo(mx + x * mw / T.W, my + y * mh / T.H) : ctx.moveTo(mx + x * mw / T.W, my + y * mh / T.H)));
     ctx.closePath(); ctx.stroke();
-    for (const [id, s] of Object.entries(others)) if (s && id !== room.myId) { ctx.fillStyle = color(id); ctx.fillRect(mx + s[0] * mw / T.W - 3, my + s[1] * mh / T.H - 3, 6, 6); }
-    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(mx + me.x * mw / T.W, my + me.y * mh / T.H, 4, 0, 7); ctx.fill();
+    for (const [id, s] of Object.entries(others)) if (s && id !== room.myId) { ctx.fillStyle = color(id); ctx.beginPath(); ctx.arc(mx + s[0] * mw / T.W, my + s[1] * mh / T.H, 3.5, 0, 7); ctx.fill(); }
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(mx + me.x * mw / T.W, my + me.y * mh / T.H, 5, 0, 7); ctx.fill();
 
-    // countdown
+    // countdown lights
     if (phase === 'countdown') {
       const n = Math.ceil((goAt - now) / 1000);
-      ctx.fillStyle = 'rgba(7,6,26,.35)'; ctx.fillRect(0, 0, VW, VH);
-      ctx.fillStyle = n <= 1 ? '#b6ff3b' : '#ffb020'; ctx.font = '900 110px Orbitron, sans-serif'; ctx.textAlign = 'center';
-      ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 30; ctx.fillText(n > 3 ? 'READY' : String(Math.max(1, n)), VW / 2, VH / 2 + 36); ctx.shadowBlur = 0;
-    } else if (phase === 'race' && now - raceStart < 800) {
+      const lit = Math.max(0, 4 - n);
+      ctx.fillStyle = 'rgba(7,6,26,.85)'; ctx.beginPath(); ctx.roundRect(VW / 2 - 130, 70, 260, 76, 16); ctx.fill();
+      for (let k = 0; k < 3; k++) {
+        ctx.fillStyle = k < lit ? '#ff2b4a' : '#2e2865'; if (k < lit) { ctx.shadowColor = '#ff2b4a'; ctx.shadowBlur = 20; }
+        ctx.beginPath(); ctx.arc(VW / 2 - 70 + k * 70, 108, 24, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
+      }
+      ctx.fillStyle = '#f4f2ff'; ctx.font = '900 22px Orbitron, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(T.name.toUpperCase(), VW / 2, 190);
+    } else if (phase === 'race' && now - raceStart < 900) {
       ctx.fillStyle = '#b6ff3b'; ctx.font = '900 110px Orbitron, sans-serif'; ctx.textAlign = 'center'; ctx.shadowColor = '#b6ff3b'; ctx.shadowBlur = 30;
-      ctx.fillText('GO!', VW / 2, VH / 2 + 36); ctx.shadowBlur = 0;
+      ctx.fillText('GO!', VW / 2, VH / 2 - 60); ctx.shadowBlur = 0;
     }
 
     // HUD
-    const all = { ...others, [room.myId]: [me.x, me.y, me.a, me.v, 0, me.prog] };
+    const all = { ...others, [room.myId]: [me.x, me.y, me.a, 0, 0, me.prog] };
     const order = Object.keys(all).filter((id) => room.players[id]).sort((p, q) => {
       const fp = finished.findIndex((f) => f.id === p), fq = finished.findIndex((f) => f.id === q);
       if (fp >= 0 || fq >= 0) return (fp < 0 ? 99 : fp) - (fq < 0 ? 99 : fq);
       return (all[q][5] || 0) - (all[p][5] || 0);
     });
-    $('.tr-lap').textContent = me.done ? 'FINISHED' : `LAP ${lapNow()}/${laps}`;
+    const lapShown = Math.max(1, Math.min(laps, Math.floor(me.prog / T.N) + 1));
+    $('.tr-lap').textContent = me.done ? 'FINISHED' : `LAP ${lapShown}/${laps}`;
     $('.tr-pos').innerHTML = `<b>${ord(order.indexOf(room.myId) + 1)}</b> / ${order.length}${phase === 'race' && !me.done ? ` · ${fmtT(now - raceStart)}` : me.done ? ` · ${fmtT(me.finishMs)}` : ''}`;
     $('.hud-board').innerHTML = order.slice(0, 8).map((id, i) => `<li class="${id === room.myId ? 'me' : ''}"><span>${i + 1}</span><b style="color:${color(id)}">${esc(name(id))}</b><em>${finished.some((f) => f.id === id) ? '🏁' : ''}</em></li>`).join('');
-    $('.tr-speed b').textContent = Math.round(Math.abs(me.v) * 0.36);
+    $('.tr-times').innerHTML = phase === 'race' && !me.done ? `<div>LAP ${fmtT(now - me.lapStart)}</div>${me.last ? `<div>LAST ${fmtT(me.last)}</div>` : ''}${me.best ? `<div>BEST ${fmtT(me.best)}</div>` : ''}` : '';
+    $('.tr-speed b').textContent = Math.round(Math.hypot(me.vx, me.vy) * 0.36);
+    $('.tr-wrong').classList.toggle('hidden', !(me.wrong > 0.6 && phase === 'race'));
   }
   raf = requestAnimationFrame(draw);
   cleanups.push(() => cancelAnimationFrame(raf));

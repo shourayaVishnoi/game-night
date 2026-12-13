@@ -36,3 +36,7 @@
 .ba-hp b { font: 900 18px var(--display); min-width: 36px; text-align: right; }
 .ba-alive { color: var(--cyan); }
 .arena-wrap canvas { cursor: crosshair; }
+
+.tr-wrong { position: absolute; left: 50%; top: 34%; transform: translate(-50%, -50%); padding: 10px 22px; border-radius: 12px; background: rgba(255, 43, 214, .18); border: 2px solid var(--magenta); color: var(--magenta); font: 900 28px var(--display); letter-spacing: 3px; text-shadow: 0 0 14px #ff2bd6; pointer-events: none; animation: trBlink .6s steps(2) infinite; }
+.tr-wrong.hidden { display: none; }
+@keyframes trBlink { 50% { opacity: .35; } }

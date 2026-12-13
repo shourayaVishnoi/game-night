@@ -11,6 +11,26 @@ import sketch from './sketch.js';
 import turf from './turf.js';
 import racer from './racer.js';
 import blaster from './blaster.js';
+import { TRACKS, buildTrack, ROAD } from './tracks.js';
+import { CAR_STYLES, drawCar } from './cars.js';
+
+// Mini preview of a track's road, drawn into a small canvas.
+function drawTrackPreview(cv, id) {
+  const c = cv.getContext('2d'), T = buildTrack(id);
+  const sc = Math.min(cv.width / T.W, cv.height / T.H);
+  c.clearRect(0, 0, cv.width, cv.height);
+  c.save(); c.translate((cv.width - T.W * sc) / 2, (cv.height - T.H * sc) / 2); c.scale(sc, sc);
+  c.beginPath(); T.line.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath();
+  c.lineJoin = 'round'; c.strokeStyle = '#2e2865'; c.lineWidth = ROAD * 1.15; c.stroke();
+  c.strokeStyle = '#ffb020'; c.lineWidth = ROAD * 0.35; c.shadowColor = '#ffb020'; c.shadowBlur = 20; c.stroke();
+  c.shadowBlur = 0; c.fillStyle = '#f4f2ff'; const [sx, sy] = T.line[0]; c.fillRect(sx - ROAD * 0.6, sy - 22, ROAD * 1.2, 44);
+  c.restore();
+}
+function drawCarPreview(cv, id, color) {
+  const c = cv.getContext('2d');
+  c.clearRect(0, 0, cv.width, cv.height);
+  c.save(); c.translate(cv.width / 2, cv.height / 2); c.scale(cv.width / 70, cv.width / 70); drawCar(c, id, color, true); c.restore();
+}
 
 const card = (o) => ({ ready: false, minPlayers: 2, ...o });
 
@@ -37,7 +57,12 @@ export const GAMES = [
     art: 'linear-gradient(135deg, #ffb020 0%, #5a1a3a 71.4%)', icon: '/img/icons/turbo.svg',
     blurb: 'Drift through neon tracks, grab boosts and cross the line first.',
     players: '2–6 players', mins: '4 min',
-    howto: 'W / up to accelerate, S / down to brake, A D / left right to steer, Space to drift. Amber pads give a boost and the grass slows you down. Rounds sets the number of laps and map size picks the track.',
+    howto: 'W / up to accelerate, S / down to brake, A D / left right to steer, Space to drift. The track has walls, so you bounce off instead of leaving the road. Amber pads give a boost. The host picks the track and laps, and everyone picks their own car.',
+    lobbyOpts: {
+      hide: ['time', 'map'], labels: { rounds: 'LAPS' },
+      host: [{ key: 'track', label: 'TRACK', def: 'oval', choices: TRACKS.map((t) => ({ id: t.id, name: t.name, sub: t.blurb })), draw: drawTrackPreview, w: 120, h: 72 }],
+      player: [{ key: 'car', label: 'YOUR CAR', def: 'sport', choices: CAR_STYLES, draw: drawCarPreview, w: 84, h: 48 }],
+    },
   }),
   card({
     ...blaster,

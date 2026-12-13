@@ -27,7 +27,7 @@ const fmt = { rounds: (v) => v, time: (v) => v + 's', map: (v) => v };
 let room = null;
 let activeGame = null;      // { id, instance }
 let pendingPick = null;     // game picked from the home page before the room exists
-let lobby = { selected: 'sketch', settings: { rounds: 5, time: 90, map: 'M' }, ready: {}, custom: [], customOnly: false };
+let lobby = { selected: 'sketch', settings: { rounds: 5, time: 90, map: 'M' }, ready: {}, custom: [], customOnly: false, opts: {}, picks: {} };
 
 /* =================== HOME =================== */
 const nameInput = $('name-input');
@@ -128,6 +128,11 @@ function wireRoom() {
       try { localStorage.setItem('gn-custom', msg.text); localStorage.setItem('gn-custom-only', msg.only ? '1' : ''); } catch {}
       pushLobby();
     }
+    if (msg.t === 'opt' && fromHost && typeof msg.key === 'string' && typeof msg.val === 'string') { lobby.opts = { ...lobby.opts, [msg.key.slice(0, 20)]: msg.val.slice(0, 20) }; pushLobby(); }
+    if (msg.t === 'mine' && typeof msg.key === 'string' && typeof msg.val === 'string' && room.players[from]) {
+      lobby.picks = lobby.picks || {};
+      lobby.picks[from] = { ...(lobby.picks[from] || {}), [msg.key.slice(0, 20)]: msg.val.slice(0, 20) }; pushLobby();
+    }
     if (msg.t === 'set' && fromHost && SETTINGS[msg.key] && SETTINGS[msg.key].includes(msg.val)) { lobby.settings[msg.key] = msg.val; pushLobby(); }
   });
 }
@@ -145,6 +150,7 @@ function enterRoom() {
   window.addEventListener('beforeunload', () => room && room.leave());
   renderPlayers(); renderLobby();
   if (room.isHost) pushLobby();
+  setTimeout(sendSavedPicks, room.isHost ? 0 : 600);
 }
 
 function renderPlayers() {
@@ -195,10 +201,58 @@ function renderLobby() {
   $('howto').querySelector('.howto-title').textContent = `HOW TO PLAY · ${sel.name.toUpperCase()}`;
   $('howto').querySelector('p').textContent = sel.howto;
   renderCustomWords(sel);
+  renderGameOpts(sel);
   $('warmup-btn').disabled = !isHost;
   $('warmup-btn').textContent = isHost ? 'PLAY WARM-UP' : 'HOST STARTS WARM-UP';
   renderPlayers();
   renderStatus();
+}
+
+// Per-game lobby options: the host picks things like the track or map,
+// and every player picks their own things like a car or a loadout.
+function renderGameOpts(sel) {
+  const o = sel.lobbyOpts || {};
+  document.querySelectorAll('.setting[data-set]').forEach((el) => {
+    const key = el.dataset.set;
+    el.classList.toggle('hidden', (o.hide || []).includes(key));
+    el.querySelector('.field-label').textContent = (o.labels && o.labels[key]) || { rounds: 'ROUNDS', time: 'ROUND TIME', map: 'MAP SIZE' }[key];
+  });
+  const box = $('game-opts');
+  box.className = `game-opts accent-${sel.accent}`;
+  const groups = [...(o.host || []).map((g) => ({ ...g, who: 'host' })), ...(o.player || []).map((g) => ({ ...g, who: 'player' }))];
+  box.classList.toggle('hidden', !groups.length);
+  if (!groups.length) { box.innerHTML = ''; return; }
+  const me = room.players[room.myId] || {};
+  const mine = (lobby.picks && lobby.picks[room.myId]) || {};
+  box.innerHTML = groups.map((g, gi) => {
+    const cur = g.who === 'host' ? (lobby.opts && lobby.opts[g.key]) || g.def : mine[g.key] || g.def;
+    const can = g.who === 'player' || room.isHost;
+    const curName = (g.choices.find((c) => c.id === cur) || g.choices[0]).name;
+    return `<div class="opt-group">
+      <div class="cw-head"><span class="field-label">${esc(g.label)}</span><span class="muted">${g.who === 'host' ? (room.isHost ? 'You pick' : 'Host picks') : 'Everyone picks their own'} · <b class="opt-cur">${esc(curName)}</b></span></div>
+      <div class="opt-row">${g.choices.map((c) => `
+        <button class="opt${c.id === cur ? ' on' : ''}" data-g="${gi}" data-id="${esc(c.id)}" ${can ? '' : 'disabled'} title="${esc(c.sub || c.name)}">
+          ${g.draw ? `<canvas width="${g.w * 2}" height="${g.h * 2}" style="width:${g.w}px;height:${g.h}px"></canvas>` : ''}
+          <span>${esc(c.name)}</span>
+        </button>`).join('')}</div>
+    </div>`;
+  }).join('');
+  box.querySelectorAll('.opt').forEach((b) => {
+    const g = groups[+b.dataset.g];
+    const cv = b.querySelector('canvas');
+    if (cv && g.draw) g.draw(cv, b.dataset.id, me.color || '#00f0ff');
+    b.addEventListener('click', () => {
+      if (g.who === 'host') room.send({ t: 'opt', key: g.key, val: b.dataset.id });
+      else { room.send({ t: 'mine', key: g.key, val: b.dataset.id }); try { localStorage.setItem('gn-pick-' + g.key, b.dataset.id); } catch {} }
+    });
+  });
+}
+// Re-send my saved personal picks (car, loadout…) when I enter a room.
+function sendSavedPicks() {
+  for (const g of GAMES) for (const p of (g.lobbyOpts && g.lobbyOpts.player) || []) {
+    let v = null; try { v = localStorage.getItem('gn-pick-' + p.key); } catch {}
+    if (v && p.choices.some((c) => c.id === v)) room.send({ t: 'mine', key: p.key, val: v });
+  }
 }
 
 function renderCustomWords(sel) {
@@ -266,7 +320,7 @@ function startGame(id) {
   $('game-area').classList.remove('hidden');
   $('game-title').textContent = g.name;
   document.body.classList.add('in-game');
-  activeGame = { id, instance: g.start({ room, root: $('game-root'), players: room.players, settings: { ...lobby.settings, custom: lobby.custom || [], customOnly: !!lobby.customOnly } }) };
+  activeGame = { id, instance: g.start({ room, root: $('game-root'), players: room.players, settings: { ...lobby.settings, ...(lobby.opts || {}), picks: lobby.picks || {}, custom: lobby.custom || [], customOnly: !!lobby.customOnly } }) };
 }
 function stopGame() {
   if (activeGame) { activeGame.instance.stop(); activeGame = null; }
