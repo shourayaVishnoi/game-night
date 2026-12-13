@@ -252,7 +252,8 @@ function renderGameOpts(sel) {
 function sendSavedPicks() {
   for (const g of GAMES) for (const p of (g.lobbyOpts && g.lobbyOpts.player) || []) {
     let v = null; try { v = localStorage.getItem('gn-pick-' + p.key); } catch {}
-    if (v && p.choices.some((c) => c.id === v)) room.send({ t: 'mine', key: p.key, val: v });
+    const already = lobby.picks && lobby.picks[room.myId] && lobby.picks[room.myId][p.key];
+    if (v && !already && p.choices.some((c) => c.id === v)) room.send({ t: 'mine', key: p.key, val: v });
   }
 }
 

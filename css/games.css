@@ -217,3 +217,17 @@
 .ar-pop { position: absolute; left: 50%; top: 14%; transform: translateX(-50%) scale(.6); opacity: 0; font: 900 44px var(--display); text-shadow: 0 0 18px var(--cyan); transition: opacity .2s, transform .25s; pointer-events: none; }
 .ar-pop.show { opacity: 1; transform: translateX(-50%) scale(1); }
 .ar-pop.gold { color: #ffd020; text-shadow: 0 0 20px #ffd020; } .ar-pop.miss { color: var(--magenta); }
+/* ---------- Brawl Ball ---------- */
+.bb-wrap canvas { cursor: crosshair; }
+.bb-score { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 14px; align-items: center; padding: 6px 16px; border-radius: 12px; background: rgba(7, 6, 26, .82); border: 1px solid var(--border); pointer-events: none; }
+.bb-score span { font: 900 28px var(--display); min-width: 24px; text-align: center; }
+.bb-score .t0 { color: var(--cyan); text-shadow: 0 0 12px #00f0ff; } .bb-score .t1 { color: var(--magenta); text-shadow: 0 0 12px #ff2bd6; }
+.bb-score em { font: 700 14px var(--display); font-style: normal; color: var(--muted); min-width: 80px; text-align: center; }
+.bb-banner { top: 70px; font-size: 18px; }
+.bb-me { position: absolute; left: 14px; bottom: 14px; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+.bb-ammo { display: flex; gap: 4px; }
+.bb-ammo i { --f: 1; width: 34px; height: 10px; border-radius: 4px; background: linear-gradient(90deg, var(--amber) calc(var(--f) * 100%), #2e2865 0); }
+.bb-super { position: relative; width: 120px; height: 16px; border-radius: 99px; background: #2e2865; overflow: hidden; }
+.bb-super i { position: absolute; inset: 0 auto 0 0; background: var(--amber); }
+.bb-super span { position: absolute; inset: 0; display: grid; place-items: center; font: 700 9px var(--display); letter-spacing: 1px; color: #07061a; }
+.bb-super.full { box-shadow: 0 0 14px var(--amber); animation: luPulse .5s alternate infinite; }

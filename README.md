@@ -28,6 +28,7 @@ Live: https://game-night-xi.vercel.app
 | Snakes & Ladders (2–6 players) | Playable |
 | Neon Darts (2 players) | Playable |
 | Neon Archery (1–10 players) | Playable |
+| Brawl Ball (2 teams, 2–10 players) | Playable |
 
 ## Run locally
 ```

@@ -16,6 +16,7 @@ import ludo from './ludo.js';
 import snakes from './snakes.js';
 import darts, { MODES as DART_MODES } from './darts.js';
 import archery from './archery.js';
+import brawlball, { BRAWLERS, BRAWLER_IDS, drawBrawlerIcon } from './brawlball.js';
 import { TRACKS, buildTrack, ROAD } from './tracks.js';
 import { CAR_STYLES, drawCar } from './cars.js';
 import { MAPS, WEAPONS, PRIMARIES, SECONDARIES, THROWABLES, THROW_IDS, drawWeaponIcon, drawMapPreview } from './arena-data.js';
@@ -146,6 +147,19 @@ export const GAMES = [
     players: '1–10 players', mins: '5 min',
     howto: 'Everyone shoots at the same time. Each end is 3 arrows, and every end moves the target further back with new wind. Hold the mouse to draw the bow and release to shoot. A full draw flies flattest, but hold too long and you start to shake. Aim high for distance and into the wind. Highest total wins, with X (inner 10) as the tiebreak.',
     lobbyOpts: { hide: ['time', 'map'], labels: { rounds: 'ENDS' } },
+  }),
+  card({
+    ...brawlball,
+    id: 'brawlball', name: 'Brawl Ball', category: 'TEAM SPORT · 2–10 PLAYERS', accent: 'cyan',
+    art: 'linear-gradient(135deg, #00f0ff 0%, #5a1a3a 71.4%)', icon: '/img/icons/brawlball.svg',
+    blurb: 'Two teams, one ball. Blast your way through and score in the enemy goal.',
+    players: '2–10 players', mins: '4 min',
+    howto: 'Players split into two teams. Run into the ball to grab it, then click to kick it, or carry it into the other goal. Without the ball, click to attack and knock rivals out (they come back after a few seconds). Hit enemies to charge your Super, then press E or right click. First team to the goal target wins. A draw when time runs out goes to sudden-death overtime.',
+    lobbyOpts: {
+      hide: ['rounds', 'map'], labels: { time: 'MATCH TIME' }, fmt: { time: (v) => ({ 60: '2 min', 90: '3 min', 120: '4 min' })[v] || v },
+      host: [{ key: 'goals', label: 'GOALS TO WIN', def: '2', choices: ['1', '2', '3', '5'].map((v) => ({ id: v, name: v + (v === '1' ? ' goal' : ' goals') })) }],
+      player: [{ key: 'brawler', label: 'YOUR BRAWLER', def: 'blitz', choices: BRAWLER_IDS.map((id) => ({ id, name: BRAWLERS[id].name, sub: BRAWLERS[id].role })), draw: drawBrawlerIcon, w: 64, h: 56 }],
+    },
   }),
 ];
 
