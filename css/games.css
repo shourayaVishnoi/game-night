@@ -167,3 +167,13 @@
 .lu-over { border-radius: 16px; }
 .lu-over.hidden { display: none; }
 @media (max-width: 900px) { .lu { grid-template-columns: 1fr; } }
+/* ---------- Snakes & Ladders ---------- */
+.sl-board { aspect-ratio: 10 / 10.9; background: #0b0920; }
+.sl-board::after { content: 'START'; position: absolute; left: 1.2%; bottom: 2.2%; font: 700 11px var(--display); letter-spacing: 2px; color: var(--muted); pointer-events: none; }
+.sl-art { position: absolute; left: 0; top: 0; width: 100%; height: calc(100% * 10 / 10.9); }
+.sl-svg { display: block; width: 100%; height: 100%; }
+.sl-tok { width: 5.4%; height: 5%; transition: left .16s ease-out, top .16s ease-out; }
+.sl-tok.small { width: 4%; height: 3.7%; }
+.sl-tok.turn { z-index: 3; outline: 2px solid #fff8; outline-offset: 2px; }
+.sl-tok.climb { transition: left .85s ease-in-out, top .85s ease-in-out; }
+.sl-tok.slide { transition: left .85s cubic-bezier(.5, 0, .9, .6), top .85s cubic-bezier(.5, 0, .9, .6); }

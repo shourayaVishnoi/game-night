@@ -25,6 +25,7 @@ Live: https://game-night-xi.vercel.app
 | Blast Arena (first-person shooter, three.js) | Playable |
 | Neon Chess (2 players + spectators) | Playable |
 | Neon Ludo (2–4 players) | Playable |
+| Snakes & Ladders (2–6 players) | Playable |
 
 ## Run locally
 ```

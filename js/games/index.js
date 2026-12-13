@@ -13,6 +13,7 @@ import racer from './racer.js';
 import blaster from './blaster.js';
 import chess from './chess.js';
 import ludo from './ludo.js';
+import snakes from './snakes.js';
 import { TRACKS, buildTrack, ROAD } from './tracks.js';
 import { CAR_STYLES, drawCar } from './cars.js';
 import { MAPS, WEAPONS, PRIMARIES, SECONDARIES, THROWABLES, THROW_IDS, drawWeaponIcon, drawMapPreview } from './arena-data.js';
@@ -110,6 +111,18 @@ export const GAMES = [
     players: '2–4 players', mins: '15 min',
     howto: 'Take turns rolling the die. You need a 6 to bring a token out. Move a token the number you rolled, and land on a rival to send them back to base (star squares are safe). A 6, a knock-out or getting a token home gives you another roll, but three 6s in a row loses your turn. Get all four tokens into the centre to win.',
     lobbyOpts: { hide: ['rounds', 'time', 'map'] },
+  }),
+  card({
+    ...snakes,
+    id: 'snakes', name: 'Snakes & Ladders', category: 'BOARD · 2–6 PLAYERS', accent: 'amber',
+    art: 'linear-gradient(135deg, #ffb020 0%, #0e4a3a 71.4%)', icon: '/img/icons/snakes.svg',
+    blurb: 'Roll the dice, climb the ladders, dodge the snakes. First to 100 wins.',
+    players: '2–6 players', mins: '10 min',
+    howto: 'Take turns rolling the die and moving your token. Land at the bottom of a ladder to climb it, or on a snake head to slide down. You need the exact number to finish on 100, and an overshoot bounces you back. A 6 gives you another roll. The host picks the board.',
+    lobbyOpts: {
+      hide: ['rounds', 'time', 'map'],
+      host: [{ key: 'board', label: 'BOARD', def: 'classic', choices: [['classic', 'Classic', 'Balanced snakes and ladders'], ['wild', 'Wild', 'More snakes, bigger drops'], ['ladders', 'Ladder Party', 'Lots of ladders, fast games']].map(([id, name, sub]) => ({ id, name, sub })) }],
+    },
   }),
 ];
 
