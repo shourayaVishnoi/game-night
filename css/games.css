@@ -133,3 +133,37 @@
 .chs-over { border-radius: 14px; }
 .chs-over .hud-card .btn { margin: 6px; }
 @media (max-width: 900px) { .chs { grid-template-columns: 1fr; } }
+
+/* ---------- Neon Ludo ---------- */
+.lu { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+.lu-boardwrap { width: 100%; max-width: min(660px, calc(100vh - 220px)); margin: 0 auto; }
+.lu-board { position: relative; aspect-ratio: 1; border-radius: 16px; overflow: hidden; border: 2px solid var(--border); box-shadow: 0 0 30px #7b2cff33; }
+.lu-svg { display: block; width: 100%; height: 100%; }
+.lu-tokens { position: absolute; inset: 0; }
+.lu-tok { --c: #fff; position: absolute; width: 5%; height: 5%; transform: translate(-50%, -50%); border-radius: 50%; border: 0; padding: 0; background: radial-gradient(circle at 35% 30%, #fff 0 12%, var(--c) 30%, color-mix(in srgb, var(--c) 55%, #000) 100%); box-shadow: 0 0 10px var(--c), 0 3px 0 #0008; transition: left .15s ease-out, top .15s ease-out, width .15s, height .15s; cursor: default; }
+.lu-tok.small { width: 3.6%; height: 3.6%; }
+.lu-tok.can { cursor: pointer; animation: luPulse .7s ease-in-out infinite alternate; z-index: 2; }
+.lu-tok.can::after { content: ''; position: absolute; inset: -30%; border-radius: 50%; border: 2px dashed var(--c); }
+@keyframes luPulse { to { transform: translate(-50%, -62%); } }
+.lu-side { display: flex; flex-direction: column; gap: 14px; }
+.lu-turn { display: flex; align-items: center; gap: 8px; font-size: 18px; min-height: 28px; }
+.lu-turn .lu-timer { font-style: normal; margin-left: auto; color: var(--magenta); font-weight: 700; }
+.lu-dot { width: 14px; height: 14px; border-radius: 50%; flex: none; box-shadow: 0 0 8px currentColor; }
+.lu-diebox { display: flex; gap: 16px; align-items: center; padding: 16px; border-radius: 14px; background: var(--bg); border: 1px solid var(--border); }
+.lu-diebox .btn { flex: 1; }
+.lu-die { --c: #00f0ff; width: 72px; height: 72px; flex: none; border-radius: 16px; background: #f4f2ff; box-shadow: 0 0 18px var(--c), inset 0 -4px 0 #c9c4e8; display: grid; place-items: center; }
+.lu-die.rolling { animation: luRoll .45s ease-out; }
+@keyframes luRoll { 0% { transform: rotate(0) scale(.8); } 60% { transform: rotate(320deg) scale(1.1); } 100% { transform: rotate(360deg) scale(1); } }
+.lu-die-face { display: grid; grid-template-columns: repeat(3, 14px); grid-template-rows: repeat(3, 14px); gap: 5px; }
+.lu-die-face i { border-radius: 50%; }
+.lu-die-face i.on { background: #13102e; }
+.lu-log { min-height: 22px; }
+.lu-players { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.lu-players li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--bg); border: 1px solid var(--border); }
+.lu-players li.on { border-color: var(--cyan); }
+.lu-players li b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lu-players li em { font-style: normal; color: var(--muted); font-size: 13px; font-weight: 700; }
+.lu-help { font-size: 13px; margin: 0; }
+.lu-over { border-radius: 16px; }
+.lu-over.hidden { display: none; }
+@media (max-width: 900px) { .lu { grid-template-columns: 1fr; } }

@@ -24,6 +24,7 @@ Live: https://game-night-xi.vercel.app
 | Turbo Rush (racing) | Playable |
 | Blast Arena (first-person shooter, three.js) | Playable |
 | Neon Chess (2 players + spectators) | Playable |
+| Neon Ludo (2–4 players) | Playable |
 
 ## Run locally
 ```

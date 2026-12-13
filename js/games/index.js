@@ -12,6 +12,7 @@ import turf from './turf.js';
 import racer from './racer.js';
 import blaster from './blaster.js';
 import chess from './chess.js';
+import ludo from './ludo.js';
 import { TRACKS, buildTrack, ROAD } from './tracks.js';
 import { CAR_STYLES, drawCar } from './cars.js';
 import { MAPS, WEAPONS, PRIMARIES, SECONDARIES, THROWABLES, THROW_IDS, drawWeaponIcon, drawMapPreview } from './arena-data.js';
@@ -100,6 +101,15 @@ export const GAMES = [
       hide: ['rounds', 'time', 'map'],
       host: [{ key: 'clock', label: 'CLOCK', def: '5', choices: [['3', '3 min + 2s'], ['5', '5 min + 3s'], ['10', '10 min + 5s'], ['0', 'No clock']].map(([id, name]) => ({ id, name })) }],
     },
+  }),
+  card({
+    ...ludo,
+    id: 'ludo', name: 'Neon Ludo', category: 'BOARD · 2–4 PLAYERS', accent: 'lime',
+    art: 'linear-gradient(135deg, #b6ff3b 0%, #3a0f6b 71.4%)', icon: '/img/icons/ludo.svg',
+    blurb: 'Roll, race your four tokens home and knock rivals back to base.',
+    players: '2–4 players', mins: '15 min',
+    howto: 'Take turns rolling the die. You need a 6 to bring a token out. Move a token the number you rolled, and land on a rival to send them back to base (star squares are safe). A 6, a knock-out or getting a token home gives you another roll, but three 6s in a row loses your turn. Get all four tokens into the centre to win.',
+    lobbyOpts: { hide: ['rounds', 'time', 'map'] },
   }),
 ];
 
