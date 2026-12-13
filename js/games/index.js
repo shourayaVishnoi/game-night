@@ -14,6 +14,7 @@ import blaster from './blaster.js';
 import chess from './chess.js';
 import ludo from './ludo.js';
 import snakes from './snakes.js';
+import darts, { MODES as DART_MODES } from './darts.js';
 import { TRACKS, buildTrack, ROAD } from './tracks.js';
 import { CAR_STYLES, drawCar } from './cars.js';
 import { MAPS, WEAPONS, PRIMARIES, SECONDARIES, THROWABLES, THROW_IDS, drawWeaponIcon, drawMapPreview } from './arena-data.js';
@@ -122,6 +123,18 @@ export const GAMES = [
     lobbyOpts: {
       hide: ['rounds', 'time', 'map'],
       host: [{ key: 'board', label: 'BOARD', def: 'classic', choices: [['classic', 'Classic', 'Balanced snakes and ladders'], ['wild', 'Wild', 'More snakes, bigger drops'], ['ladders', 'Ladder Party', 'Lots of ladders, fast games']].map(([id, name, sub]) => ({ id, name, sub })) }],
+    },
+  }),
+  card({
+    ...darts,
+    id: 'darts', name: 'Neon Darts', category: 'DARTS · 2 PLAYERS', accent: 'magenta',
+    art: 'linear-gradient(135deg, #ff2bd6 0%, #0b3a5a 71.4%)', icon: '/img/icons/darts.svg',
+    blurb: 'Steady your hand and hit the treble twenty. Classic 501 for two.',
+    players: '2 players + spectators', mins: '8 min',
+    howto: 'Move the mouse to aim and click to throw. Your hand sways, so hold still for a moment to steady it. In 501 or 301 you count down to exactly zero (a bust resets your turn). In double out you must finish on a double. In High score, the most points after 8 rounds wins.',
+    lobbyOpts: {
+      hide: ['rounds', 'time', 'map'],
+      host: [{ key: 'dmode', label: 'GAME', def: '501', choices: Object.entries(DART_MODES).map(([id, m]) => ({ id, name: m.name })) }],
     },
   }),
 ];
