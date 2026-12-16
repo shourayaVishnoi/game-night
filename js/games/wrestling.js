@@ -2,6 +2,8 @@
 // slams, climb the turnbuckle for high-flying dives, build momentum for your signature and
 // finisher, then win by pinfall (3 count) or submission. Wrestlers and move names are original.
 // The host runs the match; players send their inputs.
+import { STYLES, STYLE_IDS } from './wrestling-data.js';
+import { mountTouch } from './touch.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const RW = 1400, RH = 760;
@@ -9,13 +11,6 @@ const MAT = 560, ROPE_L = 230, ROPE_R = 1170, POST_L = 200, POST_R = 1200, TICK 
 const WALK = 230, RUN = 520;
 const PI = Math.PI;
 
-export const STYLES = {
-  titan: { name: 'Titan', role: 'Powerhouse', col: '#ffb020', hp: 125, speed: 0.88, power: 1.2, sig: 'spinebuster', fin: 'powerbomb', sub: 1 },
-  viper: { name: 'Viper', role: 'Technician', col: '#b6ff3b', hp: 105, speed: 1, power: 1, sig: 'ddt', fin: 'venomlock', sub: 1.5 },
-  comet: { name: 'Comet', role: 'High-flyer', col: '#00f0ff', hp: 95, speed: 1.15, power: 0.95, sig: 'moonslam', fin: 'cutter', sub: 0.9, dive: 1.4 },
-  brawler: { name: 'Rumble', role: 'Striker', col: '#ff2bd6', hp: 110, speed: 1, power: 1.05, sig: 'haymaker', fin: 'kokick', sub: 1, strike: 1.4 },
-};
-export const STYLE_IDS = Object.keys(STYLES);
 
 // Scripted moves. key: [t, dx, dy, rot] for the defender relative to the attacker
 // (dx along the attacker's facing, dy up is negative, rot 0 = upright, ±π/2 = lying).
@@ -163,7 +158,7 @@ function runHost(room, settings) {
     setSt(holder, 'idle'); knockDown(held, 0.6);
     fx.push({ k: 'escape', by: held.id });
   }
-  function win(id, method) { if (winner) return; winner = id; how = method; phase = 'over'; fx.push({ k: 'win', by: id, how: method }); }
+  function win(id, method) { if (winner) return; winner = id; how = method; phase = 'over'; room.result?.([id]); fx.push({ k: 'win', by: id, how: method }); }
 
   function act(p, a) {
     const S = STYLES[p.style];
@@ -451,6 +446,18 @@ function runClient(room, root) {
   };
   const ku = (e) => { keys[e.code] = false; sendIn(); };
   window.addEventListener('keydown', kd); window.addEventListener('keyup', ku);
+  // Touch screens: stick walks (up climbs a corner), buttons for every move.
+  const untouch = mountTouch(canvas.parentElement, {
+    stick: { left: 'KeyA', right: 'KeyD', up: 'KeyW', down: null },
+    buttons: [
+      { label: 'PUNCH', code: 'KeyJ', accent: '#00f0ff' },
+      { label: 'KICK', code: 'KeyK', accent: '#ff2bd6' },
+      { label: 'GRAB', code: 'KeyL', accent: '#b6ff3b' },
+      { label: 'SPECIAL', code: 'KeyE', accent: '#ffb020' },
+      { label: 'PIN', code: 'KeyP', accent: '#a56bff' },
+      { label: 'RUN', code: 'ShiftLeft', accent: '#9a94c9' },
+    ],
+  });
   function sendIn() { lastSend = performance.now(); room.send({ t: 'rr-in', mx: (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), r: !!(keys.ShiftLeft || keys.ShiftRight) }); }
 
   // crowd
@@ -568,5 +575,5 @@ function runClient(room, root) {
       }, 2200);
     }
   });
-  return () => { off(); cancelAnimationFrame(raf); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); };
+  return () => { off(); untouch(); cancelAnimationFrame(raf); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); };
 }

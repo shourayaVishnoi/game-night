@@ -66,6 +66,7 @@ function runHost(room, settings) {
   function end(winner) {
     if (over) return;
     over = true;
+    room.result?.(winner ? [winner] : []);
     room.broadcast({ t: 'ba-over', winner, sc: scores() });
   }
   const scores = () => Object.fromEntries(Object.entries(P).map(([id, p]) => [id, [p.k, p.d]]));

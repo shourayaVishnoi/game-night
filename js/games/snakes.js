@@ -43,7 +43,9 @@ function runHost(room, settings) {
     st = { board: boardId, players: ids.map((id) => ({ id, pos: 0, gone: false })), turn: 0, roll: 0, last: null, winner: null, game: (st?.game || 0) + 1, log: 'First to square 100 wins. Exact roll needed!', deadline: Date.now() + TURN_MS };
     push();
   }
+  let reported = null;
   function push() {
+    if (st.winner && reported !== st) { reported = st; room.result?.([st.winner]); }
     clearTimeout(timer);
     if (!st.winner) timer = setTimeout(roll, Math.max(0, st.deadline - Date.now()));
     room.broadcast({ t: 'sl-state', st: { ...st, left: st.deadline - Date.now() } });
@@ -77,6 +79,7 @@ function runHost(room, settings) {
     }, animMs);
   }
   const off = room.onHost((msg, from) => {
+    if (msg.t === 'rejoin') { push(); return; } // a player came back after a refresh: resend the state
     if (msg.t === 'sl-again' && from === room.myId && st.winner) return begin();
     if (msg.t === 'left') {
       const p = st.players.find((x) => x.id === from);

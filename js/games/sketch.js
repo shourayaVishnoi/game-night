@@ -108,6 +108,8 @@ function runHost(room, settings) {
   function gameOver() {
     clearTimers();
     s.phase = 'over'; s.deadline = 0; s.drawer = null;
+    const top = Math.max(0, ...Object.values(s.scores));
+    room.result?.(top > 0 ? Object.keys(s.scores).filter((id) => s.scores[id] === top) : []);
     push();
   }
 
@@ -121,6 +123,7 @@ function runHost(room, settings) {
   }, 1000);
 
   const off = room.onHost((msg, from) => {
+    if (msg.t === 'rejoin') { push(); return; } // a player came back after a refresh: resend the state
     if (msg.t === 'sk-pick' && from === s.drawer) choose(msg.i | 0);
 
     if (msg.t === 'sk-draw' && from === s.drawer && s.phase === 'drawing') {

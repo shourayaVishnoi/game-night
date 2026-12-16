@@ -164,6 +164,7 @@ function runHost(room, settings) {
     const total = W * H;
     const rows = Object.keys(P).filter((id) => room.players[id]).map((id) => ({ id, pct: (100 * (sc[id] || 0)) / total, best: (100 * P[id].best) / total, kills: P[id].kills }))
       .sort((a, b) => b.pct - a.pct || b.best - a.best);
+    room.result?.(rows.slice(0, 1).map((r) => r.id));
     room.broadcast({ t: 'nt-over', rows });
   }
 
@@ -177,6 +178,7 @@ function runHost(room, settings) {
   }, TICK);
 
   const off = room.onHost((msg, from) => {
+    if (msg.t === 'rejoin') { snapshot(from); return; } // a player came back after a refresh: resend the state
     if (msg.t === 'nt-in' && P[from] && msg.d >= 0 && msg.d < 4) P[from].nd = msg.d;
     if (msg.t === 'left' && P[from]) {
       kill(from, null);

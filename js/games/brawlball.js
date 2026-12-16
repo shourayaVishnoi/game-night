@@ -1,26 +1,13 @@
 // Brawl Ball: two teams, one ball. Grab the ball by running into it, click to kick,
 // and score in the other team's goal. Without the ball, click to attack and knock rivals out.
 // Each player picks a brawler. The host simulates everything; players send their inputs.
+import { BRAWLERS, BRAWLER_IDS } from './brawlball-data.js';
+import { mountTouch } from './touch.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const FW = 1500, FH = 900, GOAL = 260;
 const PR = 28, BR = 18, TICK = 33, SEND = 50;
 const TEAM = [{ name: 'Cyan', col: '#00f0ff' }, { name: 'Magenta', col: '#ff2bd6' }];
-export const BRAWLERS = {
-  blitz: { name: 'Blitz', role: 'Speedy blaster', hp: 3200, speed: 330, ammo: 3, reload: 1.1, col: '#b6ff3b',
-    attack: { kind: 'burst', n: 3, gap: 0.07, dmg: 420, speed: 1500, range: 560, r: 8 },
-    super: { kind: 'burst', n: 10, gap: 0.04, dmg: 380, speed: 1600, range: 620, r: 9, spread: 0.12 } },
-  brick: { name: 'Brick', role: 'Tough brawler', hp: 5200, speed: 280, ammo: 3, reload: 1.5, col: '#ffb020',
-    attack: { kind: 'spread', n: 5, arc: 0.55, dmg: 330, speed: 1300, range: 330, r: 9 },
-    super: { kind: 'dash', dist: 360, dmg: 1200, knock: 420 } },
-  scope: { name: 'Scope', role: 'Sharpshooter', hp: 2700, speed: 300, ammo: 3, reload: 1.6, col: '#00f0ff',
-    attack: { kind: 'shot', dmg: 1250, speed: 2100, range: 1000, r: 9 },
-    super: { kind: 'shot', dmg: 2400, speed: 2400, range: 1300, r: 16, pierce: true } },
-  nova: { name: 'Nova', role: 'Bomb thrower', hp: 3000, speed: 300, ammo: 3, reload: 1.4, col: '#ff2bd6',
-    attack: { kind: 'lob', dmg: 1100, radius: 110, range: 620, time: 0.6 },
-    super: { kind: 'lob', dmg: 2200, radius: 190, range: 720, time: 0.8, knock: 380 } },
-};
-export const BRAWLER_IDS = Object.keys(BRAWLERS);
 const SUPER_CHARGE = 4000;   // damage dealt to fill the super
 
 // Walls (x, y, w, h) — symmetric, with gaps in front of the goals.
@@ -58,20 +45,6 @@ export default {
     return { stop() { cleanups.forEach((f) => f && f()); root.innerHTML = ''; } };
   },
 };
-
-// Lobby preview of a brawler.
-export function drawBrawlerIcon(cv, id) {
-  const c = cv.getContext('2d'), B = BRAWLERS[id], r = Math.min(cv.width, cv.height) * 0.3;
-  c.clearRect(0, 0, cv.width, cv.height);
-  c.save(); c.translate(cv.width / 2, cv.height / 2);
-  c.shadowColor = B.col; c.shadowBlur = 16; c.fillStyle = B.col; c.beginPath(); c.arc(0, 0, r, 0, 7); c.fill(); c.shadowBlur = 0;
-  c.scale(r / 28, r / 28); c.fillStyle = '#07061a';
-  if (id === 'brick') { c.fillRect(2, -10, 12, 6); c.fillRect(2, 4, 12, 6); c.fillStyle = '#3a3478'; c.fillRect(14, -7, 14, 14); }
-  else if (id === 'scope') { c.beginPath(); c.arc(8, 0, 6, 0, 7); c.fill(); c.fillStyle = '#3a3478'; c.fillRect(12, -3, 26, 6); }
-  else if (id === 'nova') { c.beginPath(); c.arc(8, -6, 4, 0, 7); c.arc(8, 6, 4, 0, 7); c.fill(); c.fillStyle = '#ffb020'; c.beginPath(); c.arc(24, 0, 7, 0, 7); c.fill(); }
-  else { c.fillRect(6, -8, 8, 5); c.fillRect(6, 3, 8, 5); c.fillStyle = '#3a3478'; c.fillRect(14, -4, 18, 8); }
-  c.restore();
-}
 
 /* ============================ HOST ============================ */
 function runHost(room, settings) {
@@ -162,10 +135,10 @@ function runHost(room, settings) {
     const now = Date.now(), dt = Math.min(0.06, (now - last) / 1000); last = now;
     if (phase === 'kickoff' && now >= phaseEnd) phase = 'play';
     if (phase === 'goal' && now >= phaseEnd) {
-      if (winner) { phase = 'over'; } else { placeAll(); phase = 'kickoff'; phaseEnd = now + 2500; }
+      if (winner) { phase = 'over'; room.result?.(Object.values(P).filter((p) => p.team === winner - 1).map((p) => p.id)); } else { placeAll(); phase = 'kickoff'; phaseEnd = now + 2500; }
     }
     if (phase === 'play' && !overtime && now >= endsAt) {
-      if (score[0] !== score[1]) { winner = score[0] > score[1] ? 1 : 2; phase = 'over'; }
+      if (score[0] !== score[1]) { winner = score[0] > score[1] ? 1 : 2; phase = 'over'; room.result?.(Object.values(P).filter((p) => p.team === winner - 1).map((p) => p.id)); }
       else overtime = true;
     }
     const moving = phase === 'play';
@@ -328,6 +301,25 @@ function runClient(room, root) {
   };
   const ku = (e) => { keys[e.code] = false; };
   window.addEventListener('keydown', kd); window.addEventListener('keyup', ku);
+  // Touch screens: left stick moves, right stick aims (release to shoot or kick), SUPER button.
+  let touchAim = { x: 1, y: 0 };
+  const fireTouch = (sup) => {
+    const m = me(); if (!m) return;
+    const B = BRAWLERS[m[2]], A = sup ? B.super : B.attack;
+    room.send({ t: 'bb-fire', a: +aimAngle().toFixed(3), sup, d: A.range ? Math.min(1, aimDist() / A.range) : 1 });
+  };
+  const untouch = mountTouch(canvas.parentElement, {
+    buttons: [{ label: 'SUPER', code: 'KeyE', accent: '#ffb020' }],
+    aim: {
+      onAim(dx, dy) {
+        const m = me(); if (!m) return;
+        const k = Math.hypot(dx, dy) || 1; touchAim = { x: dx / k, y: dy / k };
+        const reach = 120 + 520 * Math.min(1, k);
+        mouse = { x: (m[3] + touchAim.x * reach) * S, y: (m[4] + touchAim.y * reach) * S };
+      },
+      onRelease() { fireTouch(false); },
+    },
+  });
 
   const lerpPl = (id) => {
     const cur = st.pl.find((p) => p[0] === id), old = prevSt && prevSt.pl.find((p) => p[0] === id);
@@ -496,5 +488,5 @@ function runClient(room, root) {
       const a = ov.querySelector('.bb-again'); if (a) a.onclick = () => room.send({ t: 'bb-again' });
     }
   });
-  return () => { off(); cancelAnimationFrame(raf); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); };
+  return () => { off(); untouch(); cancelAnimationFrame(raf); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); };
 }

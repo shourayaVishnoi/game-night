@@ -1,5 +1,6 @@
 // Game registry. Each playable game module exports:
 //   { id, name, ready: true, start(ctx) }
+// Game modules are loaded on demand: each card has load() which imports its module.
 // start(ctx) receives { room, root, players, settings } and returns { stop() }.
 // Inside start, the host runs the game logic (room.onHost / room.broadcast)
 // and every player renders from broadcast messages (room.on).
@@ -7,21 +8,15 @@
 // The four arcade games carry the card data from the Figma design
 // (category label, accent colour, art gradient, icon, player counts, how to play).
 import warmup from './warmup.js';
-import sketch from './sketch.js';
-import turf from './turf.js';
-import racer from './racer.js';
-import blaster from './blaster.js';
-import chess from './chess.js';
-import ludo from './ludo.js';
-import snakes from './snakes.js';
-import darts, { MODES as DART_MODES } from './darts.js';
-import archery from './archery.js';
-import brawlball, { BRAWLERS, BRAWLER_IDS, drawBrawlerIcon } from './brawlball.js';
-import wrestling, { STYLES as RR_STYLES, STYLE_IDS as RR_IDS, drawStyleIcon } from './wrestling.js';
-import stickman, { WEAPONS as MELEE, WEAPON_IDS as MELEE_IDS, STAGES as SB_STAGES, drawWeaponIcon as drawMelee } from './stickman.js';
+import { MODES as DART_MODES } from './darts-data.js';
+import { BRAWLERS, BRAWLER_IDS, drawBrawlerIcon } from './brawlball-data.js';
+import { STYLES as RR_STYLES, STYLE_IDS as RR_IDS } from './wrestling-data.js';
+import { WEAPONS as MELEE, WEAPON_IDS as MELEE_IDS, STAGES as SB_STAGES, drawWeaponIcon as drawMelee } from './stickman-data.js';
 import { TRACKS, buildTrack, ROAD } from './tracks.js';
 import { CAR_STYLES, drawCar } from './cars.js';
 import { MAPS, WEAPONS, PRIMARIES, SECONDARIES, THROWABLES, THROW_IDS, drawWeaponIcon, drawMapPreview } from './arena-data.js';
+// The wrestler drawing lives in the game module, so load it only when the lobby shows it.
+const drawStyleIcon = (cv, id, col) => import('./wrestling.js').then((m) => m.drawStyleIcon(cv, id, col));
 const gunChoices = (ids) => ids.map((id) => ({ id, name: WEAPONS[id].name, sub: WEAPONS[id].kind }));
 const drawGun = (cv, id) => drawWeaponIcon(cv, WEAPONS[id].shape, WEAPONS[id].color);
 const drawThrow = (cv, id) => drawWeaponIcon(cv, THROWABLES[id].shape, THROWABLES[id].color);
@@ -44,28 +39,28 @@ function drawCarPreview(cv, id, color) {
   c.save(); c.translate(cv.width / 2, cv.height / 2); c.scale(cv.width / 70, cv.width / 70); drawCar(c, id, color, true); c.restore();
 }
 
-const card = (o) => ({ ready: false, minPlayers: 2, ...o });
+const card = (o) => ({ ready: true, minPlayers: 2, ...o });
 
 export const GAMES = [
   card({
-    ...sketch,
-    id: 'sketch', name: 'Sketch Showdown', category: 'DRAW & GUESS', accent: 'magenta',
+    load: () => import('./sketch.js'), minPlayers: 2,
+    id: 'sketch', group: 'party', name: 'Sketch Showdown', category: 'DRAW & GUESS', accent: 'magenta',
     art: 'linear-gradient(135deg, #ff2bd6 0%, #3a0f6b 71.4%)', icon: '/img/icons/sketch.svg',
     blurb: 'One player draws a secret word while everyone races to guess it in chat.',
     players: '2–10 players', mins: '8 min',
     howto: 'Each round one player gets a secret word and draws it. Everyone else types guesses in chat. Faster correct guesses score more, and the artist scores when people get it.',
   }),
   card({
-    ...turf,
-    id: 'turf', name: 'Neon Turf', category: 'TERRITORY CAPTURE', accent: 'lime',
+    load: () => import('./turf.js'), minPlayers: 1,
+    id: 'turf', group: 'action', name: 'Neon Turf', category: 'TERRITORY CAPTURE', accent: 'lime',
     art: 'linear-gradient(135deg, #b6ff3b 0%, #0e4a3a 71.4%)', icon: '/img/icons/turf.svg',
     blurb: 'Trail light across the grid, loop back home and claim the biggest turf.',
     players: '2–8 players', mins: '5 min',
     howto: 'Leave your zone to draw a light trail, then loop back to claim everything inside. If someone crosses your trail before you get home, you are out. The edge of the map is safe, it just stops you until you turn. Biggest territory when the timer ends wins. Map size changes the arena.',
   }),
   card({
-    ...racer,
-    id: 'racer', name: 'Turbo Rush', category: 'CAR RACING', accent: 'amber',
+    load: () => import('./racer.js'), minPlayers: 1,
+    id: 'racer', group: 'action', name: 'Turbo Rush', category: 'CAR RACING', accent: 'amber',
     art: 'linear-gradient(135deg, #ffb020 0%, #5a1a3a 71.4%)', icon: '/img/icons/turbo.svg',
     blurb: 'Drift through neon tracks, grab boosts and cross the line first.',
     players: '2–6 players', mins: '4 min',
@@ -77,8 +72,8 @@ export const GAMES = [
     },
   }),
   card({
-    ...blaster,
-    id: 'blaster', name: 'Blast Arena', category: 'FPS SHOOTER', accent: 'cyan',
+    load: () => import('./blaster.js'), minPlayers: 2,
+    id: 'blaster', group: 'action', name: 'Blast Arena', category: 'FPS SHOOTER', accent: 'cyan',
     art: 'linear-gradient(135deg, #00f0ff 0%, #1b1d6b 71.4%)', icon: '/img/icons/blast.svg',
     blurb: 'First-person neon shootouts. Pick your guns and grenades, first to the kill limit wins.',
     players: '2–10 players', mins: '5 min',
@@ -97,8 +92,8 @@ export const GAMES = [
     },
   }),
   card({
-    ...chess,
-    id: 'chess', name: 'Neon Chess', category: 'BOARD · 2 PLAYERS', accent: 'violet',
+    load: () => import('./chess.js'), minPlayers: 2,
+    id: 'chess', group: 'board', name: 'Neon Chess', category: 'BOARD · 2 PLAYERS', accent: 'violet',
     art: 'linear-gradient(135deg, #7b2cff 0%, #1b0f4a 71.4%)', icon: '/img/icons/chess.svg',
     blurb: 'Classic chess on a glowing board. Full rules, clocks, and everyone else can watch.',
     players: '2 players + spectators', mins: '10 min',
@@ -109,8 +104,8 @@ export const GAMES = [
     },
   }),
   card({
-    ...ludo,
-    id: 'ludo', name: 'Neon Ludo', category: 'BOARD · 2–4 PLAYERS', accent: 'lime',
+    load: () => import('./ludo.js'), minPlayers: 2,
+    id: 'ludo', group: 'board', name: 'Neon Ludo', category: 'BOARD · 2–4 PLAYERS', accent: 'lime',
     art: 'linear-gradient(135deg, #b6ff3b 0%, #3a0f6b 71.4%)', icon: '/img/icons/ludo.svg',
     blurb: 'Roll, race your four tokens home and knock rivals back to base.',
     players: '2–4 players', mins: '15 min',
@@ -118,8 +113,8 @@ export const GAMES = [
     lobbyOpts: { hide: ['rounds', 'time', 'map'] },
   }),
   card({
-    ...snakes,
-    id: 'snakes', name: 'Snakes & Ladders', category: 'BOARD · 2–6 PLAYERS', accent: 'amber',
+    load: () => import('./snakes.js'), minPlayers: 2,
+    id: 'snakes', group: 'board', name: 'Snakes & Ladders', category: 'BOARD · 2–6 PLAYERS', accent: 'amber',
     art: 'linear-gradient(135deg, #ffb020 0%, #0e4a3a 71.4%)', icon: '/img/icons/snakes.svg',
     blurb: 'Roll the dice, climb the ladders, dodge the snakes. First to 100 wins.',
     players: '2–6 players', mins: '10 min',
@@ -130,8 +125,8 @@ export const GAMES = [
     },
   }),
   card({
-    ...darts,
-    id: 'darts', name: 'Neon Darts', category: 'DARTS · 2 PLAYERS', accent: 'magenta',
+    load: () => import('./darts.js'), minPlayers: 2,
+    id: 'darts', group: 'sports', name: 'Neon Darts', category: 'DARTS · 2 PLAYERS', accent: 'magenta',
     art: 'linear-gradient(135deg, #ff2bd6 0%, #0b3a5a 71.4%)', icon: '/img/icons/darts.svg',
     blurb: 'Steady your hand and hit the treble twenty. Classic 501 for two.',
     players: '2 players + spectators', mins: '8 min',
@@ -142,8 +137,8 @@ export const GAMES = [
     },
   }),
   card({
-    ...archery,
-    id: 'archery', name: 'Neon Archery', category: 'ARCHERY · 1–10 PLAYERS', accent: 'amber',
+    load: () => import('./archery.js'), minPlayers: 1,
+    id: 'archery', group: 'sports', isNew: true, name: 'Neon Archery', category: 'ARCHERY · 1–10 PLAYERS', accent: 'amber',
     art: 'linear-gradient(135deg, #ffb020 0%, #3a0f6b 71.4%)', icon: '/img/icons/archery.svg',
     blurb: 'Draw, hold your breath, loose. Beat the wind for the gold.',
     players: '1–10 players', mins: '5 min',
@@ -151,8 +146,8 @@ export const GAMES = [
     lobbyOpts: { hide: ['time', 'map'], labels: { rounds: 'ENDS' } },
   }),
   card({
-    ...brawlball,
-    id: 'brawlball', name: 'Brawl Ball', category: 'TEAM SPORT · 2–10 PLAYERS', accent: 'cyan',
+    load: () => import('./brawlball.js'), minPlayers: 2,
+    id: 'brawlball', group: 'sports', isNew: true, name: 'Brawl Ball', category: 'TEAM SPORT · 2–10 PLAYERS', accent: 'cyan',
     art: 'linear-gradient(135deg, #00f0ff 0%, #5a1a3a 71.4%)', icon: '/img/icons/brawlball.svg',
     blurb: 'Two teams, one ball. Blast your way through and score in the enemy goal.',
     players: '2–10 players', mins: '4 min',
@@ -164,8 +159,8 @@ export const GAMES = [
     },
   }),
   card({
-    ...stickman,
-    id: 'stickman', name: 'Stick Brawl', category: 'FIGHTING · 2–4 PLAYERS', accent: 'magenta',
+    load: () => import('./stickman.js'), minPlayers: 2,
+    id: 'stickman', group: 'action', isNew: true, name: 'Stick Brawl', category: 'FIGHTING · 2–4 PLAYERS', accent: 'magenta',
     art: 'linear-gradient(135deg, #ff2bd6 0%, #1b1d6b 71.4%)', icon: '/img/icons/stickman.svg',
     blurb: 'Stickmen, melee weapons, floating rooftops. Last one standing wins.',
     players: '2–4 players', mins: '5 min',
@@ -177,8 +172,8 @@ export const GAMES = [
     },
   }),
   card({
-    ...wrestling,
-    id: 'wrestling', name: 'Ring Rumble', category: 'WRESTLING · 2–4 PLAYERS', accent: 'violet',
+    load: () => import('./wrestling.js'), minPlayers: 2,
+    id: 'wrestling', group: 'action', isNew: true, name: 'Ring Rumble', category: 'WRESTLING · 2–4 PLAYERS', accent: 'violet',
     art: 'linear-gradient(135deg, #7b2cff 0%, #ff2bd6 55%, #1b1d6b 100%)', icon: '/img/icons/wrestling.svg',
     blurb: 'Strikes, grapples, high-flyers and finishers. Pin or make them tap.',
     players: '2–4 players', mins: '5 min',
@@ -189,6 +184,9 @@ export const GAMES = [
     },
   }),
 ];
+
+// Filter chips on the home page.
+export const GROUPS = [['all', 'All'], ['party', 'Party'], ['board', 'Board'], ['action', 'Action'], ['sports', 'Sports']];
 
 export const WARMUP = warmup;
 export const ALL_GAMES = [...GAMES, warmup];
