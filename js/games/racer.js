@@ -56,6 +56,7 @@ function runHost(room, settings) {
   function end() {
     if (phase === 'over') return;
     phase = 'over';
+    room.result?.(finished.slice(0, 1).map((f) => f.id));
     const rest = Object.keys(room.players).filter((id) => !finished.some((f) => f.id === id))
       .sort((a, b) => ((pos[b] && pos[b][5]) || 0) - ((pos[a] && pos[a][5]) || 0));
     room.broadcast({ t: 'tr-over', finished, dnf: rest });

@@ -33,7 +33,7 @@ function runHost(room, settings) {
   }
   function nextEnd() {
     st.end++;
-    if (st.end > ends) { st.phase = 'over'; clearTimeout(timer); return push(); }
+    if (st.end > ends) { st.phase = 'over'; clearTimeout(timer); room.result?.(Object.entries(st.scores).sort((a, b) => b[1].total - a[1].total || b[1].x - a[1].x).slice(0, 1).map((e) => e[0])); return push(); }
     const k = Math.round(((st.end - 1) / Math.max(1, ends - 1)) * (DISTS.length - 2)) + (ends === 1 ? 2 : 0);
     st.dist = DISTS[Math.min(DISTS.length - 1, k)];
     st.wind = Math.round((Math.random() * 2 - 1) * (1 + st.end * 1.1) * 10) / 10;
@@ -52,6 +52,7 @@ function runHost(room, settings) {
   }
   const push = () => room.broadcast({ t: 'ar-state', st: { ...st, left: st.deadline - Date.now() } });
   const off = room.onHost((msg, from) => {
+    if (msg.t === 'rejoin') { push(); return; } // a player came back after a refresh: resend the state
     if (msg.t === 'ar-again' && from === room.myId && st.phase === 'over') return begin();
     if (msg.t === 'left') { if (st.phase === 'end' && everyoneDone()) closeEnd(); return; }
     if (msg.t !== 'ar-shot' || st.phase !== 'end') return;

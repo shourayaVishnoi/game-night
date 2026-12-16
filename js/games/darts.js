@@ -1,17 +1,12 @@
 // Neon Darts: two players take turns throwing three darts. Aim with the mouse (your hand
 // sways, and the longer you wait the steadier it gets), click to throw.
 // The host adds a little scatter to each throw and keeps the score.
+import { MODES } from './darts-data.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ORDER = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
 // radii as a fraction of the double ring's outer edge
 const R = { bull: 0.037, outer: 0.094, tIn: 0.582, tOut: 0.629, dIn: 0.953, dOut: 1 };
-export const MODES = {
-  '501': { name: '501', start: 501, doubleOut: false },
-  '501d': { name: '501 double out', start: 501, doubleOut: true },
-  '301': { name: '301', start: 301, doubleOut: false },
-  high: { name: 'High score (8 rounds)', start: 0, rounds: 8 },
-};
 
 // x, y relative to board centre, in units of the double ring radius.
 export function scoreAt(x, y) {
@@ -50,7 +45,11 @@ function runHost(room, settings) {
     st = { mode: modeId, players: ids.map((id) => ({ id, score: M.start, darts: 0, hist: [] })), turn: 0, round: 1, visit: [], visitStart: M.start, darts: [], winner: null, game: (st?.game || 0) + 1, msg: '' };
     push();
   }
-  const push = () => room.broadcast({ t: 'dt-state', st });
+  let reported = null;
+  const push = () => {
+    if (st.winner && reported !== st) { reported = st; room.result?.(st.winner === 'draw' ? [] : [st.winner]); }
+    room.broadcast({ t: 'dt-state', st });
+  };
   function endVisit() {
     const p = st.players[st.turn];
     p.hist.push(st.visit.reduce((a, d) => a + (d.bust ? 0 : d.v), 0));
@@ -67,6 +66,7 @@ function runHost(room, settings) {
     push();
   }
   const off = room.onHost((msg, from) => {
+    if (msg.t === 'rejoin') { push(); return; } // a player came back after a refresh: resend the state
     if (msg.t === 'dt-again' && from === room.myId && st.winner) return begin(true);
     if (msg.t === 'left' && !st.winner && st.players.some((p) => p.id === from)) { st.winner = st.players.find((p) => p.id !== from)?.id || 'draw'; st.msg = 'Opponent left.'; return push(); }
     if (msg.t === 'dt-aim' && st.players[st.turn]?.id === from) room.broadcast({ t: 'dt-aim', id: from, x: +msg.x || 0, y: +msg.y || 0 });

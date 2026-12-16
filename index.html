@@ -7,7 +7,18 @@
   <meta name="description" content="Spin up a private room, send your friends the code, and play party games in your browser.">
   <link rel="icon" type="image/png" href="/img/favicon-64.png">
   <link rel="apple-touch-icon" href="/img/logo-512.png">
-  <meta property="og:image" content="/img/logo-512.png">
+  <meta name="theme-color" content="#07061a">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Game Night">
+  <meta property="og:title" content="Game Night · party games with friends">
+  <meta property="og:description" content="Spin up a private room, send your friends the code, and play 12 party games in your browser. No downloads, no sign-ups.">
+  <meta property="og:url" content="https://game-night-xi.vercel.app/">
+  <meta property="og:image" content="https://game-night-xi.vercel.app/img/og-card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://game-night-xi.vercel.app/img/og-card.png">
   <link rel="preload" href="/fonts/orbitron-latin-900-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/css/fonts.css">
   <link rel="stylesheet" href="/css/style.css">
@@ -15,6 +26,7 @@
   <link rel="stylesheet" href="/css/games.css">
 </head>
 <body class="on-home">
+  <a class="skip-link" href="#main">Skip to content</a>
   <div class="glow g1" aria-hidden="true"></div>
   <div class="glow g2" aria-hidden="true"></div>
   <div class="glow g3" aria-hidden="true"></div>
@@ -34,18 +46,24 @@
       <span id="room-code" class="room-code"></span>
       <button id="copy-link" class="btn secondary sm">COPY INVITE LINK</button>
     </div>
-    <button id="leave-room" class="btn ghost room-only">LEAVE</button>
+    <div class="nav-tools">
+      <button id="install-btn" class="btn ghost sm hidden" title="Install Game Night as an app">INSTALL</button>
+      <button id="sfx-btn" class="icon-btn" aria-label="Sound effects" aria-pressed="true"><span aria-hidden="true">🔊</span></button>
+      <button id="music-btn" class="icon-btn" aria-label="Lobby music" aria-pressed="false"><span aria-hidden="true">🎵</span></button>
+      <button id="leave-room" class="btn ghost room-only">LEAVE</button>
+    </div>
   </header>
 
   <!-- ===== Home ===== -->
   <main id="screen-home">
+    <span id="main"></span>
     <section class="hero wrap">
       <div class="hero-copy">
         <span class="eyebrow"><i></i>PARTY GAMES · NO DOWNLOADS · FREE</span>
         <h1>PLAY TOGETHER.<br><span class="grad">WIN LOUDER.</span></h1>
         <p class="lead">Spin up a private room, send your friends the code, and jump into drawing duels, turf wars, races and arena battles. All in your browser.</p>
         <div class="stats">
-          <div><b class="c-cyan">4</b><span>GAMES</span></div>
+          <div><b class="c-cyan" id="stat-games">12</b><span>GAMES</span></div>
           <div><b class="c-magenta">10</b><span>PLAYERS / ROOM</span></div>
           <div><b class="c-lime">0</b><span>SIGN-UPS NEEDED</span></div>
         </div>
@@ -61,7 +79,7 @@
           <input id="code-input" class="field code" maxlength="5" placeholder="ROOM CODE" autocomplete="off">
           <button id="join-btn" class="btn secondary">JOIN</button>
         </div>
-        <p id="home-error" class="error" role="alert"></p>
+        <p id="home-error" class="error" role="status" aria-live="polite"></p>
       </div>
     </section>
 
@@ -73,9 +91,9 @@
           <span class="kicker">PICK YOUR ARENA</span>
           <h2>Choose a game</h2>
         </div>
-        <span class="muted">More games coming soon →</span>
+        <div id="game-filters" class="filters" role="group" aria-label="Filter games"></div>
       </div>
-      <div id="home-games" class="card-grid"></div>
+      <div id="home-games" class="card-grid" aria-live="polite"></div>
     </section>
 
     <section id="how" class="how wrap">
@@ -94,24 +112,30 @@
   </main>
 
   <!-- ===== Room ===== -->
-  <main id="screen-room" class="room hidden">
+  <main id="screen-room" class="room hidden" aria-label="Game room">
     <aside class="sidebar">
       <section class="panel players-panel">
         <div class="panel-head"><h3>PLAYERS</h3><span id="player-count" class="c-cyan count"></span></div>
         <ul id="player-list" class="player-list"></ul>
         <button id="invite-slot" class="invite-slot">+ Invite more friends</button>
       </section>
-      <section class="panel chat-panel">
-        <h3>CHAT</h3>
-        <div id="chat-log" class="chat-log"></div>
+      <section id="night-panel" class="panel night-panel" aria-labelledby="night-title">
+        <div class="panel-head"><h3 id="night-title">TONIGHT'S SCOREBOARD</h3><span aria-hidden="true">🏆</span></div>
+        <ol id="night-list" class="night-list"></ol>
+        <p id="night-last" class="muted night-last"></p>
+      </section>
+      <section class="panel chat-panel" aria-labelledby="chat-title">
+        <h3 id="chat-title">CHAT</h3>
+        <div id="chat-log" class="chat-log" role="log" aria-live="polite" aria-label="Chat messages" tabindex="0"></div>
+        <div id="reactions" class="reactions" role="group" aria-label="Send a reaction"></div>
         <form id="chat-form" class="chat-input">
-          <input id="chat-input" maxlength="120" placeholder="Say something…" autocomplete="off">
+          <input id="chat-input" maxlength="120" placeholder="Say something…" autocomplete="off" aria-label="Chat message">
           <button class="send">SEND</button>
         </form>
       </section>
     </aside>
 
-    <section class="panel stage">
+    <section class="panel stage" aria-label="Game">
       <div id="picker" class="picker">
         <div>
           <span class="kicker">HOST PICKS THE GAME</span>
@@ -119,9 +143,9 @@
         </div>
         <div id="tiles" class="tiles"></div>
         <div class="settings">
-          <div class="setting" data-set="rounds"><span class="field-label">ROUNDS</span><div class="segment" data-key="rounds"></div></div>
-          <div class="setting" data-set="time"><span class="field-label">ROUND TIME</span><div class="segment" data-key="time"></div></div>
-          <div class="setting" data-set="map"><span class="field-label">MAP SIZE</span><div class="segment" data-key="map"></div></div>
+          <div class="setting" data-set="rounds"><span class="field-label">ROUNDS</span><div class="segment" data-key="rounds" role="group"></div></div>
+          <div class="setting" data-set="time"><span class="field-label">ROUND TIME</span><div class="segment" data-key="time" role="group"></div></div>
+          <div class="setting" data-set="map"><span class="field-label">MAP SIZE</span><div class="segment" data-key="map" role="group"></div></div>
         </div>
         <div id="game-opts" class="game-opts hidden"></div>
         <div id="custom-words" class="custom-words hidden">
@@ -147,7 +171,7 @@
 
       <div id="game-area" class="game-area hidden">
         <div class="game-head">
-          <h2 id="game-title"></h2>
+          <h2 id="game-title" tabindex="-1"></h2>
           <button id="leave-game" class="btn ghost sm">BACK TO LOBBY</button>
         </div>
         <div id="game-root"></div>
@@ -155,7 +179,9 @@
     </section>
   </main>
 
-  <div id="toast" class="toast hidden"></div>
+  <div id="net-status" class="net-status hidden" role="status" aria-live="polite"></div>
+  <div id="react-layer" class="react-layer" aria-hidden="true"></div>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="/vendor/peerjs.min.js"></script>
   <script type="module" src="/js/app.js"></script>

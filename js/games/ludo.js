@@ -74,7 +74,9 @@ function runHost(room) {
     push();
   }
   const cur = () => st.seats[st.turn];
+  let reported = null;
   function push() {
+    if (st.phase === 'over' && reported !== st) { reported = st; room.result?.(st.ranks.slice(0, 1)); }
     clearTimeout(timer);
     if (st.phase !== 'over') timer = setTimeout(auto, Math.max(0, st.deadline - Date.now()));
     room.broadcast({ t: 'lu-state', st: { ...st, left: st.deadline - Date.now() } });
@@ -135,6 +137,7 @@ function runHost(room) {
   }
   const name = (id) => (room.players[id] ? room.players[id].name : 'Someone');
   const off = room.onHost((msg, from) => {
+    if (msg.t === 'rejoin') { push(); return; } // a player came back after a refresh: resend the state
     if (msg.t === 'lu-again' && from === room.myId && st.phase === 'over') return begin();
     if (msg.t === 'left') {
       const s = st.seats.find((x) => x.id === from);

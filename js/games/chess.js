@@ -41,9 +41,10 @@ function runHost(room, settings) {
   function push() {
     room.broadcast({ t: 'ch-state', s: { b: s.b, turn: s.turn, castle: s.castle, ep: s.ep, half: s.half }, seats, moves, last, clocks, inc: clock ? clock[1] : 0, elapsed: Date.now() - turnStart, over, drawOffer, check: !over && inCheck(s), game });
   }
-  function finish(result, reason) { over = { result, reason }; push(); }
+  function finish(result, reason) { over = { result, reason }; room.result?.(seats && seats[result] ? [seats[result]] : []); push(); }
 
   const off = room.onHost((msg, from) => {
+    if (msg.t === 'rejoin') { push(); return; } // a player came back after a refresh: resend the state
     if (msg.t === 'ch-again' && from === room.myId && over) { begin(true); return; }
     if (msg.t === 'left' && !over && seats && (from === seats.w || from === seats.b)) { finish(from === seats.w ? 'b' : 'w', 'opponent left'); return; }
     if (over || !seats) return;
@@ -177,7 +178,7 @@ function runClient(room, root) {
     }));
   }
   $('.chs-resign').addEventListener('click', () => {
-    if (!confirmResign) { confirmResign = true; render(); setTimeout(() => { confirmResign = false; render(); }, 3000); return; }
+    if (!confirmResign) { confirmResign = true; render(); setTimeout(() => { confirmResign = false; if ($('.chs-board')) render(); }, 3000); return; }
     confirmResign = false; room.send({ t: 'ch-resign' });
   });
   $('.chs-draw').addEventListener('click', () => room.send({ t: 'ch-draw' }));
