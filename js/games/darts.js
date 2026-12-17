@@ -234,11 +234,11 @@ function runClient(room, root, watching = () => {}) {
     $('.dt-mode').textContent = M.rounds ? `${M.name} · round ${Math.min(st.round, M.rounds)} of ${M.rounds}` : M.name;
     $('.dt-players').innerHTML = st.players.map((p, i) => {
       const avg = p.darts ? ((M.rounds ? p.score : M.start - p.score) / p.darts * 3).toFixed(1) : '0.0';
-      return `<div class="dt-p ${i === st.turn && !st.winner ? 'on' : ''}" style="--c:${colorOf(p.id)}"><b>${esc(name(p.id))}${p.id === room.myId ? ' (you)' : ''}</b><strong>${p.score}</strong><span>avg ${avg} · last ${p.hist.length ? p.hist[p.hist.length - 1] : '-'}</span></div>`;
+      return `<div class="dt-p ${i === st.turn && !st.winner ? 'on' : ''}" style="--c:${colorOf(p.id)}"><b>${esc(name(p.id))}${p.id === room.myId && !room.local ? ' (you)' : ''}</b><strong>${p.score}</strong><span>avg ${avg} · last ${p.hist.length ? p.hist[p.hist.length - 1] : '-'}</span></div>`;
     }).join('');
     const cur = st.players[st.turn];
     $('.dt-visit').innerHTML = [0, 1, 2].map((k) => { const d = st.visit[k]; return `<span class="${d ? (d.bust ? 'bust' : 'hit') : ''}">${d ? esc(d.label) : '·'}</span>`; }).join('') + `<em>${st.visit.reduce((a, d) => a + (d.bust ? 0 : d.v), 0)}</em>`;
-    $('.dt-turn').textContent = st.winner ? '' : myTurn() ? 'YOUR THROW' : cur ? `${name(cur.id).toUpperCase()} IS THROWING` : '';
+    $('.dt-turn').textContent = st.winner ? '' : myTurn() ? (room.local ? `${name(cur.id).toUpperCase()}'S THROW` : 'YOUR THROW') : cur ? `${name(cur.id).toUpperCase()} IS THROWING` : '';
     const nd = st.darts[st.darts.length - 1];
     if (nd && (!prev || !prev.darts.some((d) => d.n === nd.n))) {
       thrownAt[nd.n] = Date.now();

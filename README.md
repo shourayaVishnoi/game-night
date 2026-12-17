@@ -15,6 +15,7 @@ Live: https://game-night-xi.vercel.app
 - Anyone who arrives mid-game watches it (a 👀 WATCHING badge shows), or drops straight in where the game allows it (for example Blast Arena and Brawl Ball). Racers who refresh come back where they were on the track.
 - When a game ends, everyone votes on what's next: rematch, one of three suggested games, or back to the lobby. The host can go with the leader at any time.
 - Computer players (`js/games/bots.js`, run by the host): a chess engine with three levels, Ludo and Snakes & Ladders bots, and a darts bot. A player alone in the room always gets a bot opponent in those games.
+- Pass-and-play (`js/local.js`): "Play on one device" seats several people on one screen for Ludo, Chess, Snakes & Ladders, Darts and Archery, with no network. `LocalRoom` has the same API as the networked room, and its `myId` follows whoever is up, so the games run unchanged. Bots can join too.
 - Brawl Ball and Ring Rumble have team picks and a health handicap; Ring Rumble has a tag-team mode.
 - A how-to-play card (rules plus controls, from `howto` and `controls` in `js/games/index.js`) shows the first two times someone plays a game, and from the "? How to play" button.
 - End-of-night awards (`js/awards.js`) are worked out from the night's results and drawn as a shareable image.

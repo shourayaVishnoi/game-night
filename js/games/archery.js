@@ -39,8 +39,10 @@ function runHost(room, settings) {
     st.wind = Math.round((Math.random() * 2 - 1) * (1 + st.end * 1.1) * 10) / 10;
     st.shots = {};
     st.phase = 'end';
-    st.deadline = Date.now() + END_MS;
-    clearTimeout(timer); timer = setTimeout(closeEnd, END_MS);
+    // On one device people shoot one after another, so the end lasts longer.
+    const ms = room.local ? END_MS * Object.keys(room.players).length : END_MS;
+    st.deadline = Date.now() + ms;
+    clearTimeout(timer); timer = setTimeout(closeEnd, ms);
     push();
   }
   function closeEnd() {
@@ -233,7 +235,9 @@ function runClient(room, root) {
   }
   raf = requestAnimationFrame(frame);
 
+  let shooter = room.myId;
   function render(prev) {
+    if (room.myId !== shooter) { shooter = room.myId; pending = 0; drawStart = 0; }   // the next person on this device
     $('.ar-end').textContent = st.phase === 'over' ? 'FINAL' : `END ${Math.min(st.end, st.ends)} / ${st.ends}`;
     const rows = Object.entries(st.scores).filter(([id]) => room.players[id]).sort((a, b) => b[1].total - a[1].total || b[1].x - a[1].x);
     $('.hud-board').innerHTML = rows.map(([id, s], i) => `<li class="${id === room.myId ? 'me' : ''}"><span>${i + 1}</span><b style="color:${colorOf(id)}">${esc(name(id))}</b><em>${s.total}</em></li>`).join('');

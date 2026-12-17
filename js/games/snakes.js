@@ -196,12 +196,12 @@ function runClient(room, root, settings, watching = () => {}) {
   function render() {
     if (st.board !== boardId) { boardId = st.board; $('.sl-art').innerHTML = boardSVG(boardById(boardId)); }
     const cur = st.players[st.turn], mine = cur.id === room.myId && !st.winner;
-    $('.lu-turn').innerHTML = st.winner ? '' : `<span class="lu-dot" style="background:${colorOf(cur.id)}"></span>${mine ? '<b>Your turn</b>' : `<b style="color:${colorOf(cur.id)}">${esc(name(cur.id))}</b>'s turn`}<em class="lu-timer"></em>`;
+    $('.lu-turn').innerHTML = st.winner ? '' : `<span class="lu-dot" style="background:${colorOf(cur.id)}"></span>${mine && !room.local ? '<b>Your turn</b>' : `<b style="color:${colorOf(cur.id)}">${esc(name(cur.id))}</b>'s turn`}<em class="lu-timer"></em>`;
     const btn = $('.lu-roll'); btn.disabled = !mine; btn.textContent = mine ? 'ROLL' : 'WAITING';
     $('.lu-die').style.setProperty('--c', colorOf(cur.id));
     $('.lu-log').textContent = st.log;
     const order = [...st.players].sort((a, b) => b.pos - a.pos);
-    $('.lu-players').innerHTML = order.map((p) => `<li class="${p === cur ? 'on' : ''}"><span class="lu-dot" style="background:${colorOf(p.id)}"></span><b>${esc(name(p.id))}${p.id === room.myId ? ' (you)' : ''}</b><em>${p.gone ? 'left' : p.pos ? 'square ' + p.pos : 'start'}</em></li>`).join('');
+    $('.lu-players').innerHTML = order.map((p) => `<li class="${p === cur ? 'on' : ''}"><span class="lu-dot" style="background:${colorOf(p.id)}"></span><b>${esc(name(p.id))}${p.id === room.myId && !room.local ? ' (you)' : ''}</b><em>${p.gone ? 'left' : p.pos ? 'square ' + p.pos : 'start'}</em></li>`).join('');
     animate();
   }
   $('.lu-roll').addEventListener('click', () => room.send({ t: 'sl-roll' }));
