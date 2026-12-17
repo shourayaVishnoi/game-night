@@ -2,6 +2,7 @@ import { Room, COLORS, AVATAR_END } from './net.js';
 import { GAMES, WARMUP, GROUPS, gameById } from './games/index.js';
 import { parseCustom } from './games/words.js';
 import { play, prefs, setSfx, setMusic, musicActive } from './sfx.js';
+import { computeAwards, drawAwards } from './awards.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -315,6 +316,7 @@ function renderNight() {
     const p = room.players[id];
     return `<li class="${id === room.myId ? 'me' : ''}"><span>${medals[i] || i + 1}</span><b style="color:${p ? p.color : 'var(--muted)'}">${esc(p ? p.name : night.names[id] || 'Player')}</b><em>${n} win${n === 1 ? '' : 's'}</em></li>`;
   }).join('');
+  $('awards-btn').classList.toggle('hidden', !night.log.length);
   const last = night.log[night.log.length - 1];
   $('night-last').textContent = last ? `Last: ${last.who.length ? last.who.join(' & ') : 'nobody'} won ${last.game} · ${night.log.length} game${night.log.length === 1 ? '' : 's'} played` : '';
 }
@@ -652,6 +654,40 @@ function hideHowto(e) {
 }
 $('howto-card').addEventListener('click', () => hideHowto());
 $('howto-open').addEventListener('click', () => { const g = gameById(activeGame && activeGame.id); if (g) showHowto(g, true); });
+
+/* =================== END-OF-NIGHT AWARDS =================== */
+async function openAwards() {
+  const night = lobby.night || { log: [], names: {} };
+  // Make sure everyone on the night's log has a name, even if they already went home.
+  const names = { ...(night.names || {}) };
+  for (const p of Object.values(room.players)) names[p.id] = p.name;
+  const n = { ...night, names };
+  const list = computeAwards(n);
+  $('awards-list').innerHTML = list.length ? list.map((a) => `<li><span>${a.icon}</span><b>${esc(a.title.toUpperCase())}</b><em><strong>${esc(a.who.join(' & '))}</strong> · ${esc(a.why)}</em></li>`).join('')
+    : '<li><span>🎮</span><b>NO AWARDS YET</b><em>Finish a game to earn one.</em></li>';
+  $('awards-modal').classList.remove('hidden');
+  $('awards-close').focus();
+  play('win');
+  await drawAwards($('awards-canvas'), n, room.code);
+}
+const awardsBlob = () => new Promise((r) => $('awards-canvas').toBlob(r, 'image/png'));
+$('awards-btn').addEventListener('click', openAwards);
+$('awards-close').addEventListener('click', () => $('awards-modal').classList.add('hidden'));
+$('awards-modal').addEventListener('click', (e) => { if (e.target.id === 'awards-modal') $('awards-modal').classList.add('hidden'); });
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('awards-modal').classList.add('hidden'); });
+$('awards-download').addEventListener('click', async () => {
+  const url = URL.createObjectURL(await awardsBlob());
+  const a = document.createElement('a'); a.href = url; a.download = 'game-night-awards.png'; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+});
+$('awards-share').addEventListener('click', async () => {
+  const file = new File([await awardsBlob()], 'game-night-awards.png', { type: 'image/png' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: 'Game Night awards' }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': file })]); toast('Awards image copied'); }
+  catch { $('awards-download').click(); }
+});
 
 /* =================== TOAST =================== */
 let toastTimer;

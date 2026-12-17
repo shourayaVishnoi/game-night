@@ -123,6 +123,7 @@
         <div class="panel-head"><h3 id="night-title">TONIGHT'S SCOREBOARD</h3><span aria-hidden="true">🏆</span></div>
         <ol id="night-list" class="night-list"></ol>
         <p id="night-last" class="muted night-last"></p>
+        <button id="awards-btn" class="btn secondary sm hidden">🏅 END-OF-NIGHT AWARDS</button>
       </section>
       <section class="panel chat-panel" aria-labelledby="chat-title">
         <h3 id="chat-title">CHAT</h3>
@@ -196,6 +197,18 @@
       </div>
     </section>
   </main>
+
+  <div id="awards-modal" class="awards-modal hidden" role="dialog" aria-modal="true" aria-labelledby="awards-title">
+    <div class="awards-box">
+      <div class="panel-head"><h3 id="awards-title">END-OF-NIGHT AWARDS</h3><button id="awards-close" class="btn ghost sm" aria-label="Close">✕</button></div>
+      <ul id="awards-list" class="awards-list"></ul>
+      <canvas id="awards-canvas" class="awards-canvas" width="1080" height="1350" aria-label="Awards image"></canvas>
+      <div class="awards-actions">
+        <button id="awards-share" class="btn primary">SHARE IMAGE</button>
+        <button id="awards-download" class="btn secondary">DOWNLOAD</button>
+      </div>
+    </div>
+  </div>
 
   <div id="net-status" class="net-status hidden" role="status" aria-live="polite"></div>
   <div id="react-layer" class="react-layer" aria-hidden="true"></div>

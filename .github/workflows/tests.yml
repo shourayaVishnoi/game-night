@@ -1,0 +1,29 @@
+name: Multiplayer tests
+
+# Opens real browser tabs that play every game together in one room
+# (2 players start, one refreshes mid-game, a third arrives to watch), plus the
+# computer players, rematch vote, teams, how-to cards and awards.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: mkdir -p test-shots && SHOTS=test-shots npm test
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: game-screenshots
+          path: test-shots/
+          if-no-files-found: ignore

@@ -176,6 +176,7 @@ await test('vote: rematch after a game ends', async (ctx, open) => {
   await b.waitForSelector('#game-root .chs-pc');
   await b.click('.chs-resign'); await sleep(200); await b.click('.chs-resign');
   await step('vote bar shows', visible(a, '#next-bar'));
+  if (process.env.SHOTS) await a.screenshot({ path: `${process.env.SHOTS}/vote.png` });
   await visible(b, '#next-bar');
   const before = await a.evaluate(() => window.__gn.gameMsgs);
   await b.click('[data-vote="again"]'); await a.click('[data-vote="again"]');
@@ -196,6 +197,31 @@ await test('vote: host sends everyone to another game', async (ctx, open) => {
   await a.waitForFunction((p) => document.querySelector('#vote-go').textContent.length > 8 && document.querySelector('[data-vote="' + p + '"] b').textContent === '1', pick);
   await a.click('#vote-go');
   await step('both move to the voted game', Promise.all([a, b].map((p) => p.waitForFunction((g) => window.__gn.game === g, pick, { timeout: 8000 }))));
+});
+
+/* ---------------- end-of-night awards ---------------- */
+await test('awards: image and list after two games', async (ctx, open) => {
+  const a = await open('Ana'), b = await open('Ben');
+  const code = await createRoom(a);
+  await joinRoom(b, code);
+  await a.waitForFunction(() => document.querySelectorAll('#player-list .chip').length === 2);
+  await startGame(a, 'chess');
+  for (let round = 0; round < 2; round++) {
+    await b.waitForSelector('#game-root .chs-pc');
+    await sleep(500);
+    await b.click('.chs-resign'); await sleep(200); await b.click('.chs-resign');
+    await visible(a, '#next-bar');
+    await a.click(`[data-vote="${round ? 'lobby' : 'again'}"]`); await b.click(`[data-vote="${round ? 'lobby' : 'again'}"]`);
+    await a.waitForFunction(() => document.querySelector('#next-bar').classList.contains('hidden'), null, { timeout: 6000 });
+  }
+  await step('back in lobby', visible(b, '#picker'));
+  await step('awards button', visible(b, '#awards-btn'));
+  await b.click('#awards-btn');
+  await step('awards list', b.waitForFunction(() => /NIGHT MVP/.test(document.querySelector('#awards-list').textContent) && /Ana/.test(document.querySelector('#awards-list').textContent)));
+  await sleep(800);
+  const lit = await b.evaluate(() => { const c = document.getElementById('awards-canvas'); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4000) if (d[i] + d[i + 1] + d[i + 2] > 300) n++; return n; });
+  if (lit < 20) throw new Error('awards image looks blank');
+  if (process.env.SHOTS) await b.screenshot({ path: `${process.env.SHOTS}/awards.png` });
 });
 
 /* ---------------- teams and handicaps ---------------- */
@@ -237,6 +263,7 @@ await test('how-to card shows for a new game and closes', async (ctx, open) => {
   await createRoom(a);
   await startGame(a, 'ludo');
   await step('card shows', visible(a, '#howto-card'));
+  if (process.env.SHOTS) await a.screenshot({ path: `${process.env.SHOTS}/howto.png` });
   const keys = await a.locator('#howto-card-keys dt').count();
   if (keys < 1) throw new Error('no controls listed');
   await a.click('#howto-close');
