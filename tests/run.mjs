@@ -207,10 +207,10 @@ await test('awards: image and list after two games', async (ctx, open) => {
   await a.waitForFunction(() => document.querySelectorAll('#player-list .chip').length === 2);
   await startGame(a, 'chess');
   for (let round = 0; round < 2; round++) {
-    await b.waitForSelector('#game-root .chs-pc');
-    await sleep(500);
-    await b.click('.chs-resign'); await sleep(200); await b.click('.chs-resign');
-    await visible(a, '#next-bar');
+    await b.waitForFunction(() => document.querySelector('.chs-over') && document.querySelector('.chs-over').classList.contains('hidden') && document.querySelector('#next-bar').classList.contains('hidden'));
+    await sleep(300);
+    for (let k = 0; k < 4 && !(await a.isVisible('#next-bar')); k++) { await b.click('.chs-resign'); await sleep(400); }
+    await step(`vote bar after game ${round + 1}`, visible(a, '#next-bar'));
     await a.click(`[data-vote="${round ? 'lobby' : 'again'}"]`); await b.click(`[data-vote="${round ? 'lobby' : 'again'}"]`);
     await a.waitForFunction(() => document.querySelector('#next-bar').classList.contains('hidden'), null, { timeout: 6000 });
   }

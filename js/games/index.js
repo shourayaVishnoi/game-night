@@ -98,7 +98,7 @@ export const GAMES = [
   }),
   card({
     load: () => import('./chess.js'), minPlayers: 1,
-    id: 'chess', controls: [['Click a piece', 'See its moves'], ['Click a square', 'Move there'], ['Buttons', 'Offer a draw or resign']], group: 'board', name: 'Neon Chess', category: 'BOARD · 2 PLAYERS', accent: 'violet',
+    id: 'chess', controls: [['Click a piece', 'See its moves'], ['Click a square', 'Move there'], ['Buttons', 'Offer a draw or resign']], group: 'board', name: 'Neon Chess', category: 'BOARD · 1–2 PLAYERS', accent: 'violet',
     art: 'linear-gradient(135deg, #7b2cff 0%, #1b0f4a 71.4%)', icon: '/img/icons/chess.svg',
     blurb: 'Classic chess on a glowing board. Full rules, clocks, and everyone else can watch.',
     players: '1–2 players + spectators', mins: '10 min',
@@ -110,7 +110,7 @@ export const GAMES = [
   }),
   card({
     load: () => import('./ludo.js'), minPlayers: 1,
-    id: 'ludo', controls: [['ROLL / Space', 'Roll the die'], ['Click a token', 'Move it']], group: 'board', name: 'Neon Ludo', category: 'BOARD · 2–4 PLAYERS', accent: 'lime',
+    id: 'ludo', controls: [['ROLL / Space', 'Roll the die'], ['Click a token', 'Move it']], group: 'board', name: 'Neon Ludo', category: 'BOARD · 1–4 PLAYERS', accent: 'lime',
     art: 'linear-gradient(135deg, #b6ff3b 0%, #3a0f6b 71.4%)', icon: '/img/icons/ludo.svg',
     blurb: 'Roll, race your four tokens home and knock rivals back to base.',
     players: '1–4 players + bots', mins: '15 min',
@@ -119,7 +119,7 @@ export const GAMES = [
   }),
   card({
     load: () => import('./snakes.js'), minPlayers: 1,
-    id: 'snakes', controls: [['ROLL / Space', 'Roll the die']], group: 'board', name: 'Snakes & Ladders', category: 'BOARD · 2–6 PLAYERS', accent: 'amber',
+    id: 'snakes', controls: [['ROLL / Space', 'Roll the die']], group: 'board', name: 'Snakes & Ladders', category: 'BOARD · 1–6 PLAYERS', accent: 'amber',
     art: 'linear-gradient(135deg, #ffb020 0%, #0e4a3a 71.4%)', icon: '/img/icons/snakes.svg',
     blurb: 'Roll the dice, climb the ladders, dodge the snakes. First to 100 wins.',
     players: '1–6 players + bots', mins: '10 min',
@@ -131,7 +131,7 @@ export const GAMES = [
   }),
   card({
     load: () => import('./darts.js'), minPlayers: 1,
-    id: 'darts', controls: [['Mouse', 'Aim (hold still to steady)'], ['Click', 'Throw']], group: 'sports', name: 'Neon Darts', category: 'DARTS · 2 PLAYERS', accent: 'magenta',
+    id: 'darts', controls: [['Mouse', 'Aim (hold still to steady)'], ['Click', 'Throw']], group: 'sports', name: 'Neon Darts', category: 'DARTS · 1–2 PLAYERS', accent: 'magenta',
     art: 'linear-gradient(135deg, #ff2bd6 0%, #0b3a5a 71.4%)', icon: '/img/icons/darts.svg',
     blurb: 'Steady your hand and hit the treble twenty. Classic 501 for two.',
     players: '1–2 players + spectators', mins: '8 min',
