@@ -2,6 +2,8 @@
 // snakes slide you down, and you need the exact roll to land on 100 (overshoot bounces back).
 // The host rolls the dice.
 
+import { makeBots, isBot, botCount } from './bots.js';
+
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const BOARDS = {
   classic: { name: 'Classic', ladders: [[2, 38], [7, 14], [8, 31], [15, 26], [21, 42], [28, 84], [36, 44], [51, 67], [71, 91], [78, 98], [87, 94]], snakes: [[16, 6], [46, 25], [49, 11], [62, 19], [64, 60], [74, 53], [89, 68], [92, 88], [95, 75], [99, 80]] },
@@ -37,17 +39,20 @@ function runHost(room, settings) {
   const B = boardById(boardId);
   const jump = new Map([...B.ladders, ...B.snakes]);
   let st, timer, busy = false;
-  const name = (id) => (room.players[id] ? room.players[id].name : 'Someone');
+  const name = (id) => (room.players[id] ? room.players[id].name : st?.bots?.[id]?.name || 'Someone');
   function begin() {
     const ids = Object.keys(room.players).slice(0, 6);
-    st = { board: boardId, players: ids.map((id) => ({ id, pos: 0, gone: false })), turn: 0, roll: 0, last: null, winner: null, game: (st?.game || 0) + 1, log: 'First to square 100 wins. Exact roll needed!', deadline: Date.now() + TURN_MS };
+    let bots = makeBots(botCount(settings, ids.length, 6));
+    if (ids.length + bots.length < 2) bots = makeBots(1);
+    ids.push(...bots.map((b) => b.id));
+    st = { bots: Object.fromEntries(bots.map((b) => [b.id, { name: b.name, color: b.color }])), board: boardId, players: ids.map((id) => ({ id, pos: 0, gone: false })), turn: 0, roll: 0, last: null, winner: null, game: (st?.game || 0) + 1, log: 'First to square 100 wins. Exact roll needed!', deadline: Date.now() + TURN_MS };
     push();
   }
   let reported = null;
   function push() {
     if (st.winner && reported !== st) { reported = st; room.result?.([st.winner]); }
     clearTimeout(timer);
-    if (!st.winner) timer = setTimeout(roll, Math.max(0, st.deadline - Date.now()));
+    if (!st.winner) timer = setTimeout(roll, isBot(st.players[st.turn].id) ? 1000 : Math.max(0, st.deadline - Date.now()));
     room.broadcast({ t: 'sl-state', st: { ...st, left: st.deadline - Date.now() } });
   }
   function roll() {
@@ -149,8 +154,8 @@ function runClient(room, root, settings, watching = () => {}) {
   </div>`;
   const $ = (q) => root.querySelector(q);
   let st = null, boardId = null, shown = {}, animKey = '', recvAt = 0;
-  const name = (id) => (room.players[id] ? room.players[id].name : 'Someone');
-  const colorOf = (id) => (room.players[id] ? room.players[id].color : '#9a94c9');
+  const name = (id) => (room.players[id] ? room.players[id].name : st?.bots?.[id]?.name || 'Someone');
+  const colorOf = (id) => (room.players[id] ? room.players[id].color : st?.bots?.[id]?.color || '#9a94c9');
 
   function place() {
     const groups = {};

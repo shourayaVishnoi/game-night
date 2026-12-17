@@ -25,6 +25,7 @@ const server = http.createServer(async (req, res) => {
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const BASE = `http://127.0.0.1:${server.address().port}`;
+const BASE_FILE = new URL('..', import.meta.url).href;
 
 const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
 const only = process.argv.slice(2);
@@ -161,6 +162,35 @@ for (const id of GAMES) {
     await step('watcher gets game state', c.waitForFunction((g) => window.__gn && window.__gn.game === g && window.__gn.gameMsgs > 0, id, { timeout: 8000 }));
     if (EXTRA[id]) await EXTRA[id](a, b, c);
     await sleep(800);
+  });
+}
+
+/* ---------------- computer players ---------------- */
+await test('bots: chess engine finds mate in one and stays fast', async () => {
+  const { chessMove } = await import(BASE_FILE + 'js/games/bots.js');
+  const { initial, apply, legalMoves, outcome } = await import(BASE_FILE + 'js/games/chess-rules.js');
+  // Scholar's mate set-up: white to play Qxf7#.
+  let s = initial();
+  for (const [f, t] of [[12, 28], [52, 36], [5, 26], [57, 42], [3, 39], [62, 45]]) s = apply(s, legalMoves(s, f).find((m) => m.to === t));
+  for (const level of ['easy', 'medium', 'hard']) {
+    const t0 = Date.now();
+    const m = chessMove(s, level);
+    if (level !== 'easy' && !(outcome(apply(s, m)) || {}).reason) throw new Error(`${level} missed mate in one`);
+    if (Date.now() - t0 > 8000) throw new Error(`${level} took ${Date.now() - t0}ms`);
+  }
+});
+for (const [id, check] of [
+  ['chess', (p) => p.waitForFunction(() => document.querySelector('.chs-side').textContent.includes('🤖'))],
+  ['ludo', async (p) => { await p.waitForFunction(() => document.querySelector('.lu-players').textContent.includes('🤖')); await p.click('.lu-roll'); await p.waitForFunction(() => /🤖 (rolled|got|knocked)/.test(document.querySelector('.lu-log').textContent), null, { timeout: 12000 }); }],
+  ['snakes', async (p) => { await p.waitForFunction(() => document.querySelector('.lu-players').textContent.includes('🤖')); await p.click('.lu-roll'); await p.waitForFunction(() => /🤖 rolled/.test(document.querySelector('.lu-log').textContent), null, { timeout: 12000 }); }],
+  ['darts', (p) => p.waitForFunction(() => document.querySelector('#game-root').textContent.includes('🤖'))],
+]) {
+  await test(`bots: ${id} alone against the computer`, async (ctx, open) => {
+    const a = await open('Ana');
+    await createRoom(a);
+    await startGame(a, id);
+    await step('in game', inGame(a));
+    await step('computer plays', check(a));
   });
 }
 
