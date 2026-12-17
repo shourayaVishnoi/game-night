@@ -198,6 +198,38 @@ await test('vote: host sends everyone to another game', async (ctx, open) => {
   await step('both move to the voted game', Promise.all([a, b].map((p) => p.waitForFunction((g) => window.__gn.game === g, pick, { timeout: 8000 }))));
 });
 
+/* ---------------- teams and handicaps ---------------- */
+await test('teams: Ring Rumble tag teams with a handicap', async (ctx, open) => {
+  const a = await open('Ana'), b = await open('Ben');
+  const code = await createRoom(a);
+  await joinRoom(b, code);
+  await a.waitForFunction(() => document.querySelectorAll('#player-list .chip').length === 2);
+  await a.click('[data-pick="wrestling"]'); await sleep(300);
+  await a.click('.opt[data-key="rrmode"][data-id="teams"]');
+  await b.click('.opt[data-key="team"][data-id="magenta"]');
+  await b.click('.opt[data-key="hcap"][data-id="50"]');
+  await sleep(400);
+  await a.click('#start-btn');
+  await inGame(a); await inGame(b);
+  await step('team labels show', a.waitForFunction(() => document.querySelectorAll('.rr-team').length === 2, null, { timeout: 8000 }));
+  const t = await a.textContent('#game-root');
+  if (!/Cyan/.test(t) || !/Magenta/.test(t)) throw new Error('expected one Cyan and one Magenta wrestler');
+});
+await test('teams: Brawl Ball keeps both sides filled', async (ctx, open) => {
+  const a = await open('Ana'), b = await open('Ben');
+  const code = await createRoom(a);
+  await joinRoom(b, code);
+  await a.waitForFunction(() => document.querySelectorAll('#player-list .chip').length === 2);
+  await a.click('[data-pick="brawlball"]'); await sleep(300);
+  await a.click('.opt[data-key="team"][data-id="cyan"]');
+  await b.click('.opt[data-key="team"][data-id="cyan"]');
+  await b.click('.opt[data-key="hcap"][data-id="25"]');
+  await sleep(400);
+  await a.click('#start-btn');
+  await inGame(a); await inGame(b);
+  await sleep(1500);
+});
+
 /* ---------------- how to play card ---------------- */
 await test('how-to card shows for a new game and closes', async (ctx, open) => {
   const a = await open('Ana');

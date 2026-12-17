@@ -39,6 +39,8 @@ function drawCarPreview(cv, id, color) {
   c.save(); c.translate(cv.width / 2, cv.height / 2); c.scale(cv.width / 70, cv.width / 70); drawCar(c, id, color, true); c.restore();
 }
 
+// Extra health a player can give themselves, so a newcomer can hold their own against a pro.
+const HANDICAP = { key: 'hcap', label: 'HANDICAP (EXTRA HEALTH)', def: '0', choices: [['0', 'None'], ['25', '+25% health'], ['50', '+50% health']].map(([id, name]) => ({ id, name })) };
 const card = (o) => ({ ready: true, minPlayers: 2, ...o });
 // Lobby choices for computer players (the board games can be played alone against them).
 const botLevel = (label, levels) => ({ key: 'bot', label, def: 'off', choices: [{ id: 'off', name: 'Only if I\'m alone', sub: 'A medium bot fills in when you have no opponent' }, ...levels.map(([id, name]) => ({ id, name }))] });
@@ -158,7 +160,11 @@ export const GAMES = [
     lobbyOpts: {
       hide: ['rounds', 'map'], labels: { time: 'MATCH TIME' }, fmt: { time: (v) => ({ 60: '2 min', 90: '3 min', 120: '4 min' })[v] || v },
       host: [{ key: 'goals', label: 'GOALS TO WIN', def: '2', choices: ['1', '2', '3', '5'].map((v) => ({ id: v, name: v + (v === '1' ? ' goal' : ' goals') })) }],
-      player: [{ key: 'brawler', label: 'YOUR BRAWLER', def: 'blitz', choices: BRAWLER_IDS.map((id) => ({ id, name: BRAWLERS[id].name, sub: BRAWLERS[id].role })), draw: drawBrawlerIcon, w: 64, h: 56 }],
+      player: [
+        { key: 'brawler', label: 'YOUR BRAWLER', def: 'blitz', choices: BRAWLER_IDS.map((id) => ({ id, name: BRAWLERS[id].name, sub: BRAWLERS[id].role })), draw: drawBrawlerIcon, w: 64, h: 56 },
+        { key: 'team', label: 'YOUR TEAM', def: 'auto', choices: [['auto', 'Any team', 'Fill whichever team is smaller'], ['cyan', 'Cyan', 'Left goal'], ['magenta', 'Magenta', 'Right goal']].map(([id, name, sub]) => ({ id, name, sub })) },
+        HANDICAP,
+      ],
     },
   }),
   card({
@@ -183,7 +189,12 @@ export const GAMES = [
     howto: 'Pick a wrestler style. J punches, K kicks, L locks up. In a grapple: J suplex, K slam, L Irish whip, E signature (half momentum) or finisher (full). Climb a corner with W and dive with J. Pin a downed rival with P for a three count, or press L on them for a submission. Mash J to kick out or escape. Last one standing, by pin or tap-out, wins.',
     lobbyOpts: {
       hide: ['rounds', 'time', 'map'],
-      player: [{ key: 'wrestler', label: 'YOUR WRESTLER', def: 'titan', choices: RR_IDS.map((id) => ({ id, name: RR_STYLES[id].name, sub: RR_STYLES[id].role })), draw: drawStyleIcon, w: 64, h: 72 }],
+      host: [{ key: 'rrmode', label: 'MATCH TYPE', def: 'ffa', choices: [['ffa', 'Every wrestler for themselves'], ['teams', 'Tag teams (2 vs 2)', 'Teammates can\'t hurt each other; one fall wins it for the team']].map(([id, name, sub]) => ({ id, name, sub })) }],
+      player: [
+        { key: 'wrestler', label: 'YOUR WRESTLER', def: 'titan', choices: RR_IDS.map((id) => ({ id, name: RR_STYLES[id].name, sub: RR_STYLES[id].role })), draw: drawStyleIcon, w: 64, h: 72 },
+        { key: 'team', label: 'YOUR TEAM (TAG TEAMS)', def: 'auto', choices: [['auto', 'Any team'], ['cyan', 'Cyan'], ['magenta', 'Magenta']].map(([id, name]) => ({ id, name })) },
+        HANDICAP,
+      ],
     },
   }),
 ];

@@ -10,6 +10,7 @@ export const RW = 1400, RH = 760;
 const MAT = 560, ROPE_L = 230, ROPE_R = 1170, POST_L = 200, POST_R = 1200, TICK = 33, SEND = 50;
 const WALK = 230, RUN = 520;
 const PI = Math.PI;
+export const RR_TEAMS = [{ name: 'Cyan', col: '#00f0ff' }, { name: 'Magenta', col: '#ff2bd6' }];
 
 
 // Scripted moves. key: [t, dx, dy, rot] for the defender relative to the attacker
@@ -103,20 +104,31 @@ function drawWrestler(c, o) {
 function runHost(room, settings) {
   const picks = settings?.picks || {};
   const P = {};
-  let phase = 'intro', phaseEnd = 0, winner = null, how = '', game = 0, fx = [];
+  let phase = 'intro', phaseEnd = 0, winner = null, how = '', game = 0, fx = [], winTeam = null;
+  // Tag-team mode: two sides; teammates can't hurt each other, and a fall by anyone wins it for the team.
+  const teams = settings?.rrmode === 'teams';
+  const hcap = (id) => ({ '25': 1.25, '50': 1.5 })[picks[id]?.hcap] || 1;
   const nameOf = (id) => (room.players[id] ? room.players[id].name : 'Someone');
 
   function begin() {
     for (const k of Object.keys(P)) delete P[k];
-    const ids = Object.keys(room.players).slice(0, 4);
+    let ids = Object.keys(room.players).slice(0, 4);
+    const teamOf = {};
+    if (teams) {
+      const size = [0, 0], want = (id) => ({ cyan: 0, magenta: 1 })[picks[id]?.team];
+      for (const id of ids) if (want(id) !== undefined && size[want(id)] < Math.ceil(ids.length / 2)) { teamOf[id] = want(id); size[want(id)]++; }
+      for (const id of ids) if (teamOf[id] === undefined) { teamOf[id] = size[0] <= size[1] ? 0 : 1; size[teamOf[id]]++; }
+      ids = [...ids.filter((id) => teamOf[id] === 0), ...ids.filter((id) => teamOf[id] === 1)];   // each team starts on its own side
+    }
     ids.forEach((id, i) => {
       const style = STYLE_IDS.includes(picks[id]?.wrestler) ? picks[id].wrestler : STYLE_IDS[i % 4];
       const x = ids.length === 2 ? (i ? 860 : 540) : 380 + i * (640 / (ids.length - 1));
-      P[id] = { id, style, x, y: MAT, face: x < RW / 2 ? 1 : -1, hp: STYLES[style].hp, max: STYLES[style].hp, mom: 0, st: 'idle', stT: 0, inp: { mx: 0, run: false }, move: null, strike: null, downT: 0, pin: null, sub: null, grap: null, rot: 0, yoff: 0, pose: 'idle', vx: 0, dive: null, corner: 0, rebound: 0 };
+      const hp = Math.round(STYLES[style].hp * hcap(id));
+      P[id] = { id, team: teams ? teamOf[id] : null, style, x, y: MAT, face: x < RW / 2 ? 1 : -1, hp, max: hp, mom: 0, st: 'idle', stT: 0, inp: { mx: 0, run: false }, move: null, strike: null, downT: 0, pin: null, sub: null, grap: null, rot: 0, yoff: 0, pose: 'idle', vx: 0, dive: null, corner: 0, rebound: 0 };
     });
-    winner = null; how = ''; phase = 'intro'; phaseEnd = Date.now() + 2500; game++;
+    winner = null; winTeam = null; how = ''; phase = 'intro'; phaseEnd = Date.now() + 2500; game++;
   }
-  const others = (p) => Object.values(P).filter((q) => q !== p);
+  const others = (p) => Object.values(P).filter((q) => q !== p && (q.team == null || q.team !== p.team));
   const nearest = (p, pred, maxD) => others(p).filter(pred).map((q) => [q, Math.abs(q.x - p.x)]).filter(([, d]) => d <= maxD).sort((a, b) => a[1] - b[1])[0]?.[0];
   const free = (q) => ['idle', 'walk', 'run', 'stun'].includes(q.st);
   const setSt = (p, s) => { if (p.st !== s) { p.st = s; p.stT = 0; } };
@@ -158,7 +170,13 @@ function runHost(room, settings) {
     setSt(holder, 'idle'); knockDown(held, 0.6);
     fx.push({ k: 'escape', by: held.id });
   }
-  function win(id, method) { if (winner) return; winner = id; how = method; phase = 'over'; room.result?.([id]); fx.push({ k: 'win', by: id, how: method }); }
+  function win(id, method) {
+    if (winner) return;
+    winner = id; how = method; phase = 'over';
+    winTeam = teams && P[id] ? P[id].team : null;
+    room.result?.(winTeam != null ? Object.values(P).filter((p) => p.team === winTeam).map((p) => p.id) : [id]);
+    fx.push({ k: 'win', by: id, how: method });
+  }
 
   function act(p, a) {
     const S = STYLES[p.style];
@@ -238,7 +256,12 @@ function runHost(room, settings) {
 
   const off = room.onHost((msg, from) => {
     if (msg.t === 'rr-again' && from === room.myId && phase === 'over') return begin();
-    if (msg.t === 'left') { const p = P[from]; if (p) { if (p.pin) breakPin(p, true); if (p.sub) breakSub(p); delete P[from]; } if (phase === 'fight' && Object.keys(P).length === 1) win(Object.keys(P)[0], 'forfeit'); return; }
+    if (msg.t === 'left') {
+      const p = P[from]; if (p) { if (p.pin) breakPin(p, true); if (p.sub) breakSub(p); delete P[from]; }
+      const left = Object.values(P);
+      if (phase === 'fight' && left.length && (left.length === 1 || (teams && left.every((q) => q.team === left[0].team)))) win(left[0].id, 'forfeit');
+      return;
+    }
     if (msg.t === 'away') { if (P[from]) P[from].inp = { mx: 0, run: false }; return; }
     const p = P[from]; if (!p) return;
     if (msg.t === 'rr-in') p.inp = { mx: Math.max(-1, Math.min(1, +msg.mx || 0)), run: !!msg.r };
@@ -400,9 +423,9 @@ function runHost(room, settings) {
 
   const relay = setInterval(() => {
     room.broadcast({
-      t: 'rr-state', game, phase, winner, how, left: Math.max(0, phaseEnd - Date.now()),
+      t: 'rr-state', game, phase, winner, how, teams, winTeam, left: Math.max(0, phaseEnd - Date.now()),
       pl: Object.values(P).map((p) => [p.id, p.style, Math.round(p.x), Math.round(p.yoff), p.face, Math.round(p.hp), p.max, Math.round(p.mom), p.pose, Math.round(p.stT * 1000), +p.rot.toFixed(2), p.st,
-        p.pin && p.pin.role === 'A' ? p.pin.count : -1, p.sub && p.sub.role === 'A' ? Math.round(p.sub.meter) : -1, p.pin && p.pin.role === 'D' ? Math.round(p.pin.mash / p.pin.need * 100) : -1]),
+        p.pin && p.pin.role === 'A' ? p.pin.count : -1, p.sub && p.sub.role === 'A' ? Math.round(p.sub.meter) : -1, p.pin && p.pin.role === 'D' ? Math.round(p.pin.mash / p.pin.need * 100) : -1, p.team]),
       fx: fx.splice(0),
     });
   }, SEND);
@@ -515,7 +538,11 @@ function runClient(room, root, watching = () => {}) {
         drawWrestler(c, { col: S.col, style: p[1], pose, t: p[9] + (Date.now() - recvAt), face: p[4], rot: r });
         c.restore();
         c.font = '700 13px "Chakra Petch", sans-serif'; c.textAlign = 'center'; c.fillStyle = colorOf(p[0]);
-        if (!['down', 'moved', 'held', 'pinned'].includes(p[11])) c.fillText(name(p[0]), x * SC, (MAT + yo - 150) * SC);
+        if (!['down', 'moved', 'held', 'pinned'].includes(p[11])) {
+          c.fillText(name(p[0]), x * SC, (MAT + yo - 150) * SC);
+          // team mode: a coloured marker over each wrestler's head
+          if (p[15] != null) { c.fillStyle = RR_TEAMS[p[15]].col; c.beginPath(); c.moveTo(x * SC - 7, (MAT + yo - 170) * SC); c.lineTo(x * SC + 7, (MAT + yo - 170) * SC); c.lineTo(x * SC, (MAT + yo - 160) * SC); c.fill(); }
+        }
       }
     }
     drawRopes(true);
@@ -535,7 +562,8 @@ function runClient(room, root, watching = () => {}) {
   function hud() {
     $('.rr-bars').innerHTML = st.pl.map((p) => {
       const [id, style, , , , hp, max, mom] = p, S = STYLES[style];
-      return `<div class="rr-bar" style="--c:${colorOf(id)}"><b>${esc(name(id))}</b><span>${S.name} · ${S.role}</span><div class="hp"><i style="width:${(hp / max) * 100}%"></i></div><div class="mom ${mom >= 100 ? 'full' : mom >= 50 ? 'half' : ''}"><i style="width:${mom}%"></i></div><em>${mom >= 100 ? 'FINISHER READY' : mom >= 50 ? 'SIGNATURE READY' : 'MOMENTUM'}</em></div>`;
+      const tm = p[15] != null ? `<span class="rr-team" style="color:${RR_TEAMS[p[15]].col}">● ${RR_TEAMS[p[15]].name}</span> ` : '';
+      return `<div class="rr-bar" style="--c:${colorOf(id)}"><b>${tm}${esc(name(id))}</b><span>${S.name} · ${S.role}</span><div class="hp"><i style="width:${(hp / max) * 100}%"></i></div><div class="mom ${mom >= 100 ? 'full' : mom >= 50 ? 'half' : ''}"><i style="width:${mom}%"></i></div><em>${mom >= 100 ? 'FINISHER READY' : mom >= 50 ? 'SIGNATURE READY' : 'MOMENTUM'}</em></div>`;
     }).join('');
     const me = st.pl.find((p) => p[0] === room.myId);
     let prompt = '';
@@ -570,7 +598,10 @@ function runClient(room, root, watching = () => {}) {
     if (msg.phase === 'over' && msg.winner) {
       const ov = $('.hud-overlay'); if (!ov.classList.contains('hidden')) return;
       setTimeout(() => {
-        ov.innerHTML = `<div class="hud-card"><h2>${msg.winner === room.myId ? 'YOU WIN!' : esc(name(msg.winner).toUpperCase()) + ' WINS'}</h2><p class="muted">by ${esc(msg.how)}</p>
+        const myTeam = (msg.pl.find((p) => p[0] === room.myId) || [])[15];
+        const title = msg.winTeam != null ? (myTeam === msg.winTeam ? 'YOUR TEAM WINS!' : `TEAM ${RR_TEAMS[msg.winTeam].name.toUpperCase()} WINS`)
+          : msg.winner === room.myId ? 'YOU WIN!' : esc(name(msg.winner).toUpperCase()) + ' WINS';
+        ov.innerHTML = `<div class="hud-card"><h2>${title}</h2><p class="muted">${msg.winTeam != null ? esc(name(msg.winner)) + ' got the fall, ' : ''}by ${esc(msg.how)}</p>
           ${room.isHost ? '<button class="btn primary rr-again">REMATCH</button>' : '<p class="muted">Waiting for the host…</p>'}</div>`;
         ov.classList.remove('hidden');
         const a = ov.querySelector('.rr-again'); if (a) a.onclick = () => room.send({ t: 'rr-again' });
