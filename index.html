@@ -42,7 +42,7 @@
     </nav>
 
     <div class="room-pill room-only">
-      <span class="room-label">ROOM</span>
+      <span id="room-label" class="room-label">ROOM</span>
       <span id="room-code" class="room-code"></span>
       <button id="copy-link" class="btn secondary sm">COPY INVITE LINK</button>
     </div>
@@ -74,6 +74,7 @@
         <label class="field-label" for="name-input">YOUR NICKNAME</label>
         <input id="name-input" class="field active" maxlength="16" placeholder="NovaX" autocomplete="off">
         <button id="create-btn" class="btn primary block">CREATE ROOM</button>
+        <button id="local-btn" class="btn secondary block" title="Ludo, Chess, Snakes &amp; Ladders, Darts and Archery: take turns on this screen">PLAY ON ONE DEVICE</button>
         <div class="divider"><span>OR JOIN A FRIEND</span></div>
         <div class="join-row">
           <input id="code-input" class="field code" maxlength="5" placeholder="ROOM CODE" autocomplete="off">
@@ -139,7 +140,7 @@
     <section class="panel stage" aria-label="Game">
       <div id="picker" class="picker">
         <div>
-          <span class="kicker">HOST PICKS THE GAME</span>
+          <span id="pick-kicker" class="kicker">HOST PICKS THE GAME</span>
           <h2>What are we playing?</h2>
         </div>
         <div id="tiles" class="tiles"></div>
@@ -177,6 +178,7 @@
           <button id="howto-open" class="btn ghost sm" aria-controls="howto-card" title="How to play">? HOW TO PLAY</button>
           <button id="leave-game" class="btn ghost sm">BACK TO LOBBY</button>
         </div>
+        <div id="pass-banner" class="pass-banner hidden" role="status" aria-live="polite"></div>
         <div id="next-bar" class="next-bar hidden" role="region" aria-label="What's next">
           <div class="next-head"><span class="next-title">WHAT'S NEXT?</span><span id="next-note" class="muted"></span></div>
           <div id="next-opts" class="next-opts"></div>

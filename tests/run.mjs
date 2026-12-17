@@ -314,6 +314,102 @@ for (const [id, check] of [
   });
 }
 
+/* ---------------- pass-and-play on one device ---------------- */
+await test('local: turn follows the game and messages come from the player who is up', async () => {
+  const { LocalRoom, DEVICE_ID } = await import(BASE_FILE + 'js/local.js');
+  const room = new LocalRoom(['Ana', 'Ben']);
+  const [a, b] = room.order();
+  const turns = [], got = [];
+  room.onTurn = (id) => turns.push(id);
+  room.onHost((m, from) => got.push(from));
+  room.setGame('ludo');
+  const state = (turn, phase = 'roll') => room.broadcast({ t: 'lu-state', st: { phase, turn, seats: [{ id: a }, { id: 'bot-1' }, { id: b }] } });
+  state(0); if (room.myId !== a) throw new Error('Ana should be up first');
+  room.send({ t: 'lu-roll' });
+  state(1); if (room.myId !== a) throw new Error('the last local player should keep the view while the bot plays');
+  state(2); if (room.myId !== b) throw new Error('Ben should be up');
+  room.send({ t: 'lu-roll' });
+  if (got.join() !== [a, b].join()) throw new Error('messages came from ' + got.join());
+  if (turns.join() !== [a, b].join()) throw new Error('pass prompts were ' + turns.join());
+  state(0, 'over'); if (room.myId !== DEVICE_ID) throw new Error('nobody should be up after the game');
+  room.setGame(null); if (room.myId !== a) throw new Error('lobby should belong to the first player');
+});
+async function localLobby(p, players = ['Ana', 'Ben']) {
+  await p.goto(BASE + '/');
+  await p.click('#local-btn');
+  await p.waitForSelector('#screen-room:not(.hidden)', { timeout: 8000 });
+  if ((await p.textContent('#room-code')).trim() !== 'THIS DEVICE') throw new Error('room code shown');
+  while ((await p.$$('.local-name')).length < players.length) await p.click('#invite-slot');
+  for (const [i, n] of players.entries()) { const el = p.locator('.local-name').nth(i); await el.fill(n); await el.press('Enter'); await sleep(50); }
+  await p.waitForFunction((n) => [...document.querySelectorAll('.local-name')].map((e) => e.value).join() === n, players.join());
+}
+await test('local: lobby offers only the pass-and-play games', async (ctx, open) => {
+  const p = await open('Ana');
+  await p.goto(BASE + '/');
+  const cards = await p.$$eval('[data-local]', (b) => b.map((x) => x.dataset.local).sort().join());
+  if (cards !== 'archery,chess,darts,ludo,snakes') throw new Error('one-device buttons on ' + cards);
+  await localLobby(p, ['Ana', 'Ben', 'Cai']);
+  const tiles = await p.$$eval('[data-pick]', (b) => b.map((x) => x.dataset.pick).sort().join());
+  if (tiles !== 'archery,chess,darts,ludo,snakes') throw new Error('lobby tiles ' + tiles);
+  await p.click('[data-remove]');
+  if ((await p.$$('.local-name')).length !== 2) throw new Error('remove a player');
+});
+await test('local: snakes & ladders passes the device round', async (ctx, open) => {
+  const p = await open('Ana');
+  await localLobby(p);
+  await startGame(p, 'snakes');
+  await step('in game', inGame(p));
+  const seen = new Set();
+  for (let k = 0; k < 30 && seen.size < 2; k++) {
+    const who = await p.textContent('.lu-players li.on b');
+    if (await p.isEnabled('.lu-roll')) { seen.add(who.replace(' (you)', '')); await p.click('.lu-roll'); }
+    await sleep(500);
+  }
+  if (seen.size < 2) throw new Error('only ' + [...seen].join() + ' got to roll');
+  await step('pass banner', p.waitForFunction(() => /PASS TO/.test(document.querySelector('#pass-banner').textContent)));
+});
+await test('local: ludo with two people and a computer player', async (ctx, open) => {
+  const p = await open('Ana');
+  await localLobby(p);
+  await startGame(p, 'ludo', { bots: '1' });
+  await step('in game', inGame(p));
+  const names = await p.textContent('.lu-players');
+  if (!/Ana/.test(names) || !/Ben/.test(names) || !/🤖/.test(names)) throw new Error('seats: ' + names);
+  await step('computer plays', botTakesTurn(p, /🤖 (rolled|got|knocked)/));
+});
+await test('local: chess, both sides move on one board', async (ctx, open) => {
+  const p = await open('Ana');
+  await localLobby(p);
+  await startGame(p, 'chess');
+  await step('in game', inGame(p));
+  await p.click('.chs-sq[data-i="12"]'); await p.click('.chs-sq[data-i="28"]');
+  await step('white moved', p.waitForSelector('.chs-sq[data-i="28"] .chs-pc'));
+  await sleep(300);
+  await p.click('.chs-sq[data-i="52"]'); await p.click('.chs-sq[data-i="36"]');
+  await step('black moved', p.waitForSelector('.chs-sq[data-i="36"] .chs-pc'));
+});
+await test('local: darts, the second player throws after the first', async (ctx, open) => {
+  const p = await open('Ana');
+  await localLobby(p);
+  await startGame(p, 'darts');
+  await step('in game', inGame(p));
+  const throwAt = async () => { const b = await p.locator('.dt canvas, #game-root canvas').first().boundingBox(); await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await sleep(150); await p.mouse.click(b.x + b.width / 2, b.y + b.height / 2); };
+  const first = await p.textContent('.dt-p.on b');
+  for (let k = 0; k < 3; k++) { await throwAt(); await sleep(400); }
+  await step('turn passes', p.waitForFunction((f) => { const b = document.querySelector('.dt-p.on b'); return b && b.textContent !== f; }, first, { timeout: 6000 }));
+  if (!/(ANA|BEN)'S THROW/.test(await p.textContent('.dt-turn'))) throw new Error('second player cannot throw');
+});
+await test('local: archery, each player shoots their end in turn', async (ctx, open) => {
+  const p = await open('Ana');
+  await localLobby(p);
+  await startGame(p, 'archery');
+  await step('in game', inGame(p));
+  const cv = await p.locator('#game-root canvas').first().boundingBox();
+  const shoot = async () => { await p.mouse.move(cv.x + cv.width / 2, cv.y + cv.height * 0.35); await p.mouse.down(); await sleep(900); await p.mouse.up(); await sleep(900); };
+  for (let k = 0; k < 6; k++) await shoot();
+  await step('both scored', p.waitForFunction(() => document.querySelector('#game-root').textContent.includes('END 1 DONE') || /END 2/.test(document.querySelector('.ar-end').textContent), null, { timeout: 8000 }));
+});
+
 console.log(`\n${results.filter((r) => r[1]).length} of ${results.length} passed`);
 await browser.close(); server.close();
 process.exit(results.every((r) => r[1]) ? 0 : 1);

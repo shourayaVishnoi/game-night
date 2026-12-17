@@ -3,6 +3,7 @@ import { GAMES, WARMUP, GROUPS, gameById } from './games/index.js';
 import { parseCustom } from './games/words.js';
 import { play, prefs, setSfx, setMusic, musicActive } from './sfx.js';
 import { computeAwards, drawAwards } from './awards.js';
+import { LocalRoom, LOCAL_GAMES, MAX_LOCAL } from './local.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -87,12 +88,15 @@ function renderHomeCards() {
         <h3>${esc(g.name)}</h3>
         <p>${esc(g.blurb)}</p>
         <div class="card-foot"><span>👥 ${esc(g.players)}</span>
+          ${LOCAL_GAMES.includes(g.id) ? `<button class="btn ghost pill sm" data-local="${g.id}" title="Pass-and-play: take turns on this device" aria-label="Play ${esc(g.name)} on one device">ONE DEVICE</button>` : ''}
           <button class="btn primary pill" data-play="${g.id}" aria-label="Play ${esc(g.name)}">PLAY</button></div>
       </div>
     </article>`;
   }).join('');
   $('home-games').querySelectorAll('[data-play]').forEach((b) =>
     b.addEventListener('click', () => { pendingPick = b.dataset.play; createRoom(); }));
+  $('home-games').querySelectorAll('[data-local]').forEach((b) =>
+    b.addEventListener('click', () => startLocal(b.dataset.local)));
 }
 renderHomeCards();
 
@@ -126,6 +130,18 @@ async function createRoom() {
   setBusy(false);
 }
 $('create-btn').addEventListener('click', () => { pendingPick = null; createRoom(); });
+
+// Pass-and-play: everyone shares this device and takes turns. No room code, no network.
+function startLocal(pick) {
+  const me = nameInput.value.trim();
+  if (me) localStorage.setItem('gn-name', me);
+  room = new LocalRoom([me || 'Player 1', 'Player 2']);
+  wireRoom();
+  room.onTurn = (id) => showPass(room.players[id]);
+  lobby.selected = LOCAL_GAMES.includes(pick) ? pick : LOCAL_GAMES[0];
+  enterRoom();
+}
+$('local-btn').addEventListener('click', () => startLocal(null));
 
 async function join() {
   const name = getName(); if (!name) return;
@@ -235,6 +251,7 @@ function wireRoom() {
     }
     if (msg.t === 'set' && fromHost && SETTINGS[msg.key] && SETTINGS[msg.key].includes(msg.val)) { lobby.settings[msg.key] = msg.val; pushLobby(); }
     if (msg.t === 'rejoin') pushLobby();
+    if (msg.t === 'vote' && room.local && lobby.vote && lobby.vote.opts.includes(msg.v)) { for (const id of Object.keys(room.players)) lobby.vote.votes[id] = msg.v; pushLobby(); checkVote(); return; }
     if (msg.t === 'vote' && lobby.vote && typeof msg.v === 'string' && lobby.vote.opts.includes(msg.v) && room.players[from]) {
       lobby.vote.votes[from] = msg.v; pushLobby(); checkVote();
     }
@@ -242,7 +259,7 @@ function wireRoom() {
   });
 }
 function pushLobby() { if (room && room.isHost) room.broadcast({ t: 'lobby', lobby }); }
-function saveSession() { if (room) ss.set('gn-room', { code: room.code, name: room.myName, host: room.isHost }); }
+function saveSession() { if (room && !room.local) ss.set('gn-room', { code: room.code, name: room.myName, host: room.isHost }); }
 
 function enterRoom() {
   entered = true;
@@ -250,10 +267,12 @@ function enterRoom() {
   document.body.classList.replace('on-home', 'on-room');
   $('screen-home').classList.add('hidden');
   $('screen-room').classList.remove('hidden');
-  $('room-code').textContent = room.code;
-  history.replaceState(null, '', '/?room=' + room.code);
+  $('room-code').textContent = room.local ? 'THIS DEVICE' : room.code;
+  document.body.classList.toggle('local-mode', !!room.local);
+  if (room.local) { $('room-label').textContent = 'PLAYING ON'; $('pick-kicker').textContent = 'PASS-AND-PLAY GAMES'; }
+  if (!room.local) history.replaceState(null, '', '/?room=' + room.code);
   window.scrollTo(0, 0);
-  addSys(room.isHost ? 'Room created. Share the code or invite link with friends.' : 'You joined the room.');
+  addSys(room.local ? 'Playing on one device. Add everyone who is playing, then pass the device round on each turn.' : room.isHost ? 'Room created. Share the code or invite link with friends.' : 'You joined the room.');
   // Closing or refreshing the tab drops the connection right away; the room keeps this
   // player's seat for a little while so a refresh puts them straight back in.
   window.addEventListener('pagehide', () => { try { room && room.peer && room.peer.destroy(); } catch {} });
@@ -267,6 +286,7 @@ function enterRoom() {
 
 function renderPlayers() {
   if (!room) return;
+  if (room.local) return renderLocalPlayers();
   const list = Object.values(room.players).sort((a, b) => (a.seq || 0) - (b.seq || 0));
   $('player-count').textContent = `${list.length} / ${COLORS.length}`;
   $('player-list').innerHTML = list.map((p) => {
@@ -295,6 +315,35 @@ function renderPlayers() {
   $('invite-slot').classList.toggle('hidden', list.length >= COLORS.length);
   renderNight();
 }
+// Pass-and-play: everyone's seat is on this device, so names are edited right in the list.
+function renderLocalPlayers() {
+  const list = room.order().map((id) => room.players[id]);
+  $('player-count').textContent = `${list.length} / ${MAX_LOCAL}`;
+  $('player-list').innerHTML = list.map((p, i) => `<li class="chip local-chip">
+      <span class="avatar" style="background:${avatarBg(p.color)}" aria-hidden="true">${esc(initials(p.name))}</span>
+      <input class="field local-name" data-rename="${esc(p.id)}" value="${esc(p.name)}" maxlength="16" aria-label="Player ${i + 1} name">
+      ${list.length > 1 ? `<button class="mini danger" data-remove="${esc(p.id)}" title="Remove ${esc(p.name)}" aria-label="Remove ${esc(p.name)}">✕</button>` : ''}
+    </li>`).join('');
+  $('player-list').querySelectorAll('[data-rename]').forEach((el) => {
+    el.addEventListener('change', () => room.renamePlayer(el.dataset.rename, el.value));
+    el.addEventListener('keydown', (e) => { if (e.key === 'Enter') el.blur(); });
+  });
+  $('player-list').querySelectorAll('[data-remove]').forEach((b) => b.addEventListener('click', () => { play('leave'); room.removePlayer(b.dataset.remove); }));
+  $('invite-slot').textContent = '+ Add a player';
+  $('invite-slot').classList.toggle('hidden', list.length >= MAX_LOCAL || !!activeGame);
+  renderNight();
+}
+// "Pass the device" banner when the turn moves to someone else on this device.
+let passTimer;
+function showPass(p) {
+  if (!p) return;
+  const el = $('pass-banner');
+  el.innerHTML = `<span class="avatar" style="background:${avatarBg(p.color)}" aria-hidden="true">${esc(initials(p.name))}</span><span><em>PASS TO</em><b>${esc(p.name)}</b></span>`;
+  el.classList.remove('hidden', 'show'); void el.offsetWidth; el.classList.add('show');
+  play('click');
+  clearTimeout(passTimer); passTimer = setTimeout(() => el.classList.add('hidden'), 1800);
+}
+
 // Two-step confirm without a browser dialog: the first click arms the button, the second acts.
 function confirmInline(btn, label) {
   if (btn.dataset.armed) return true;
@@ -335,7 +384,7 @@ function renderLobby() {
   const sel = gameById(lobby.selected) || GAMES[0];
   if (sel.load) sel.load().catch(() => {}); // warm up the selected game so it starts instantly
 
-  $('tiles').innerHTML = GAMES.map((g) => {
+  $('tiles').innerHTML = GAMES.filter((g) => !room.local || LOCAL_GAMES.includes(g.id)).map((g) => {
     const on = g.id === sel.id;
     return `<button class="tile accent-${g.accent}${on ? ' selected' : ''}" data-pick="${g.id}" aria-pressed="${on}" ${isHost ? '' : 'aria-disabled="true"'}>
       <span class="tile-art" style="background:${g.art}"><img src="${g.icon}" alt="" width="58" height="58"></span>
@@ -365,7 +414,7 @@ function renderLobby() {
   $('howto').querySelector('p').textContent = sel.howto;
   renderCustomWords(sel);
   renderGameOpts(sel);
-  $('warmup-btn').disabled = !isHost;
+  $('warmup-btn').disabled = !isHost || !!room.local;
   $('warmup-btn').textContent = isHost ? 'PLAY WARM-UP' : 'HOST STARTS WARM-UP';
   $('leave-game').classList.toggle('hidden', !isHost);
   renderPlayers();
@@ -438,6 +487,13 @@ $('cw-only').addEventListener('change', sendCustom);
 function renderStatus() {
   if (!room || !entered) return;
   const sel = gameById(lobby.selected) || GAMES[0];
+  if (room.local) {
+    const n = Object.keys(room.players).length;
+    $('status-text').textContent = `${n} player${n === 1 ? '' : 's'} on this device · pass it round on each turn${n === 1 ? ' (a computer player joins you)' : ''}`;
+    $('status-dot').classList.add('go');
+    const btn = $('start-btn'); btn.textContent = 'START GAME'; btn.disabled = false; btn.removeAttribute('aria-pressed');
+    return;
+  }
   const others = Object.values(room.players).filter((p) => !p.isHost);
   const readyCount = others.filter((p) => lobby.ready[p.id]).length + 1;
   const total = others.length + 1;
@@ -501,9 +557,10 @@ async function startGame(id) {
   if (token !== startToken) return;
   $('game-root').innerHTML = '';
   gn.game = id; gn.gameMsgs = 0;
+  if (room.local) room.setGame(id);
   activeGame = { id, instance: mod.start({ room, root: $('game-root'), players: room.players, settings: { ...lobby.settings, ...(lobby.opts || {}), picks: lobby.picks || {}, custom: lobby.custom || [], customOnly: !!lobby.customOnly },
     // A game calls watching(true) when this player is only watching (arrived mid-game or the game is full).
-    watching: (on) => { if (token === startToken) $('watch-pill').classList.toggle('hidden', !on); } }) };
+    watching: (on) => { if (token === startToken && !room.local) $('watch-pill').classList.toggle('hidden', !on); } }) };
   room.release();
   if (id !== WARMUP.id) { playCounts[id] = (playCounts[id] || 0) + 1; try { localStorage.setItem('gn-plays', JSON.stringify(playCounts)); } catch {} }
   showHowto(g);
@@ -514,6 +571,7 @@ function stopGame() {
   startToken++;
   if (room) room.release();
   if (activeGame) { activeGame.instance.stop(); activeGame = null; }
+  if (room && room.local) { room.setGame(null); renderPlayers(); }
   gn.game = null;
   $('watch-pill').classList.add('hidden');
   $('howto-card').classList.add('hidden');
@@ -533,7 +591,11 @@ async function copyInvite() {
   catch { prompt('Copy this link:', link); }
 }
 $('copy-link').addEventListener('click', copyInvite);
-$('invite-slot').addEventListener('click', copyInvite);
+$('invite-slot').addEventListener('click', () => {
+  if (!room || !room.local) return copyInvite();
+  const id = room.addPlayer(); play('join');
+  const el = id && document.querySelector(`[data-rename="${id}"]`); if (el) { el.focus(); el.select(); }
+});
 
 /* =================== CHAT =================== */
 function addLine(html, cls) {
@@ -584,7 +646,7 @@ let voteTimer;
 const humansHere = () => Object.values(room.players).filter((p) => !p.away);
 function openVote(after) {
   const n = Object.keys(room.players).length;
-  const others = GAMES.filter((g) => g.ready && g.id !== after && n >= (g.minPlayers || 1)).sort(() => Math.random() - 0.5).slice(0, 3);
+  const others = GAMES.filter((g) => g.ready && g.id !== after && (!room.local || LOCAL_GAMES.includes(g.id)) && n >= (g.minPlayers || 1)).sort(() => Math.random() - 0.5).slice(0, 3);
   lobby.vote = { after, opts: ['again', ...others.map((g) => g.id), 'lobby'], votes: {} };
 }
 function tally() {

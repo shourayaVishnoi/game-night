@@ -277,7 +277,7 @@ function runClient(room, root, watching = () => {}) {
     const cur = st.seats[st.turn];
     const mine = cur && cur.id === room.myId && st.phase !== 'over';
     const col = SEATS[cur.seat].col;
-    $('.lu-turn').innerHTML = st.phase === 'over' ? '' : `<span class="lu-dot" style="background:${col}"></span>${mine ? '<b>Your turn</b>' : `<b style="color:${col}">${esc(name(cur.id))}</b>'s turn`}<em class="lu-timer"></em>`;
+    $('.lu-turn').innerHTML = st.phase === 'over' ? '' : `<span class="lu-dot" style="background:${col}"></span>${mine && !room.local ? '<b>Your turn</b>' : `<b style="color:${col}">${esc(name(cur.id))}</b>'s turn`}<em class="lu-timer"></em>`;
     const btn = $('.lu-roll');
     btn.disabled = !(mine && st.phase === 'roll');
     btn.textContent = mine ? (st.phase === 'roll' ? 'ROLL' : st.phase === 'move' ? 'PICK A TOKEN' : '…') : 'WAITING';
@@ -287,7 +287,7 @@ function runClient(room, root, watching = () => {}) {
     $('.lu-players').innerHTML = st.seats.map((s) => {
       const home = s.tokens.filter((p) => p === 56).length;
       const rank = st.ranks.indexOf(s.id);
-      return `<li class="${s === cur ? 'on' : ''}"><span class="lu-dot" style="background:${SEATS[s.seat].col}"></span><b>${esc(name(s.id))}${s.id === room.myId ? ' (you)' : ''}</b><em>${rank >= 0 ? ['🥇 1st', '🥈 2nd', '🥉 3rd', '4th'][rank] : s.gone ? 'left' : `${home}/4 home`}</em></li>`;
+      return `<li class="${s === cur ? 'on' : ''}"><span class="lu-dot" style="background:${SEATS[s.seat].col}"></span><b>${esc(name(s.id))}${s.id === room.myId && !room.local ? ' (you)' : ''}</b><em>${rank >= 0 ? ['🥇 1st', '🥈 2nd', '🥉 3rd', '4th'][rank] : s.gone ? 'left' : `${home}/4 home`}</em></li>`;
     }).join('');
     animate();
   }

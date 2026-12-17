@@ -126,7 +126,7 @@ function runClient(room, root, watching = () => {}) {
     const caps = capturedBy(color);
     const running = !st.over && st.s.turn === color;
     const t = st.clocks ? st.clocks[color] - (running ? st.elapsed + (Date.now() - recvAt) : 0) : null;
-    return `<div class="chs-pname"><span class="chs-swatch ${color}"></span><b style="color:${p.color}">${esc(p.name)}${id === room.myId ? ' (you)' : ''}</b></div>
+    return `<div class="chs-pname"><span class="chs-swatch ${color}"></span><b style="color:${p.color}">${esc(p.name)}${id === room.myId && !room.local ? ' (you)' : ''}</b></div>
       <div class="chs-caps">${caps.list.map((g) => `<span class="${color === 'w' ? 'b' : 'w'}">${GLYPH[g]}${VS}</span>`).join('')}${caps.adv > 0 ? `<em>+${caps.adv}</em>` : ''}</div>
       <div class="chs-clock ${running ? 'on' : ''} ${t != null && t < 20000 ? 'low' : ''}">${fmt(t)}</div>`;
   }
@@ -163,7 +163,7 @@ function runClient(room, root, watching = () => {}) {
     $('.chs-top').innerHTML = playerCard(topColor);
     $('.chs-bottom').innerHTML = playerCard(topColor === 'w' ? 'b' : 'w');
     const turnName = name(st.seats[st.s.turn]);
-    $('.chs-status').innerHTML = st.over ? '' : myColor ? (myTurn ? `<b class="go">Your move</b>${st.check ? ' · <b class="warn">CHECK</b>' : ''}` : `${esc(turnName)} is thinking…${st.check ? ' · <b class="warn">CHECK</b>' : ''}`)
+    $('.chs-status').innerHTML = st.over ? '' : myColor ? (myTurn ? `<b class="go">${room.local ? esc(turnName) + ' to move' : 'Your move'}</b>${st.check ? ' · <b class="warn">CHECK</b>' : ''}` : `${esc(turnName)} is thinking…${st.check ? ' · <b class="warn">CHECK</b>' : ''}`)
       : `You're watching · ${esc(turnName)} to move`;
     if (st.drawOffer && myColor && st.drawOffer !== myColor && !st.over) $('.chs-status').innerHTML += `<div class="chs-offer">${esc(name(st.seats[st.drawOffer]))} offers a draw <button class="btn secondary sm chs-accept">ACCEPT</button></div>`;
     const acc = $('.chs-accept'); if (acc) acc.onclick = () => room.send({ t: 'ch-draw' });
