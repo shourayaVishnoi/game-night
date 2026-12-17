@@ -1,6 +1,7 @@
 // Neon Chess: two players, full rules, optional clocks. Everyone else watches.
 // The host holds the game state and checks every move; players send moves.
 import { initial, legalMoves, apply, san, outcome, inCheck } from './chess-rules.js';
+import { makeBots, isBot, who, chessMove } from './bots.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const GLYPH = { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞', P: '♟' };
@@ -14,9 +15,9 @@ export default {
   name: 'Neon Chess',
   ready: true,
   minPlayers: 2,
-  start({ room, root, settings }) {
+  start({ room, root, settings, watching }) {
     const cleanups = [];
-    cleanups.push(runClient(room, root));
+    cleanups.push(runClient(room, root, watching));
     if (room.isHost) cleanups.push(runHost(room, settings));
     return { stop() { cleanups.forEach((f) => f && f()); root.innerHTML = ''; } };
   },
@@ -25,11 +26,18 @@ export default {
 /* ============================ HOST ============================ */
 function runHost(room, settings) {
   const clock = CLOCKS[settings?.clock ?? '5'] === undefined ? CLOCKS['5'] : CLOCKS[settings?.clock ?? '5'];
-  let s, seats, moves, last, clocks, turnStart, over, drawOffer, game = 0;
+  let s, seats, moves, last, clocks, turnStart, over, drawOffer, game = 0, botTimer;
+  // Playing the computer: the host picks its strength in the lobby. It sits in when there's
+  // only one person in the room, or always if the host picked it.
+  const level = ['easy', 'medium', 'hard'].includes(settings?.bot) ? settings.bot : null;
+  const bot = makeBots(1)[0];
+  const bots = { [bot.id]: { name: `${bot.name.replace(' 🤖', '')} (${level || 'medium'}) 🤖`, color: bot.color } };
+  const present = (id) => room.players[id] || (isBot(id) && bots[id]);
 
   function begin(swap) {
     const ids = Object.keys(room.players);
-    if (!seats || !room.players[seats.w] || !room.players[seats.b]) {
+    if (level || ids.length < 2) ids.splice(1, ids.length, bot.id);
+    if (!seats || !present(seats.w) || !present(seats.b)) {
       const two = ids.slice(0, 2).sort(() => Math.random() - 0.5);
       seats = { w: two[0], b: two[1] };
     } else if (swap) seats = { w: seats.b, b: seats.w };
@@ -39,7 +47,27 @@ function runHost(room, settings) {
     push();
   }
   function push() {
-    room.broadcast({ t: 'ch-state', s: { b: s.b, turn: s.turn, castle: s.castle, ep: s.ep, half: s.half }, seats, moves, last, clocks, inc: clock ? clock[1] : 0, elapsed: Date.now() - turnStart, over, drawOffer, check: !over && inCheck(s), game });
+    room.broadcast({ t: 'ch-state', s: { b: s.b, turn: s.turn, castle: s.castle, ep: s.ep, half: s.half }, seats, moves, last, clocks, inc: clock ? clock[1] : 0, elapsed: Date.now() - turnStart, over, drawOffer, check: !over && inCheck(s), game, bots });
+    // The computer's turn: think after a short pause so the move is easy to follow.
+    clearTimeout(botTimer);
+    if (!over && isBot(seats[s.turn])) botTimer = setTimeout(() => {
+      if (over || !isBot(seats[s.turn])) return;
+      const m = chessMove(s, level || 'medium');
+      if (m) play(s.turn, m);
+    }, 700 + Math.random() * 600);
+    // A draw offer to the computer: it accepts only when it is behind.
+    if (!over && drawOffer && isBot(seats[drawOffer === 'w' ? 'b' : 'w'])) setTimeout(() => { if (!over && drawOffer) { const bc = drawOffer === 'w' ? 'b' : 'w'; drawOffer = null; if (materialFor(bc) < 0) finish('draw', 'agreement'); else push(); } }, 900);
+  }
+  const materialFor = (c) => s.b.reduce((a, p) => (p ? a + (p[0] === c ? 1 : -1) * VALUE[p[1]] : a), 0);
+  function play(color, m) {
+    if (clocks) { clocks[color] -= Date.now() - turnStart; if (clocks[color] <= 0) return finish(color === 'w' ? 'b' : 'w', 'time'); clocks[color] += clock[1] * 1000; }
+    moves.push(san(s, m));
+    s = { ...apply(s, m) };
+    last = { from: m.from, to: m.to };
+    turnStart = Date.now(); drawOffer = null;
+    const o = outcome(s);
+    if (o) return finish(o.result, o.reason);
+    push();
   }
   function finish(result, reason) { over = { result, reason }; room.result?.(seats && seats[result] ? [seats[result]] : []); push(); }
 
@@ -58,25 +86,18 @@ function runHost(room, settings) {
     if (msg.t === 'ch-move' && color === s.turn) {
       const m = legalMoves(s, +msg.from).find((x) => x.to === +msg.to && (!x.promo || x.promo === (msg.promo || 'Q')));
       if (!m) return push();
-      if (clocks) { clocks[color] -= Date.now() - turnStart; if (clocks[color] <= 0) return finish(color === 'w' ? 'b' : 'w', 'time'); clocks[color] += clock[1] * 1000; }
-      moves.push(san(s, m));
-      s = { ...apply(s, m) };
-      last = { from: m.from, to: m.to };
-      turnStart = Date.now(); drawOffer = null;
-      const o = outcome(s);
-      if (o) return finish(o.result, o.reason);
-      push();
+      play(color, m);
     }
   });
   const flag = setInterval(() => {
     if (!over && clocks && Date.now() - turnStart >= clocks[s.turn]) { clocks[s.turn] = 0; finish(s.turn === 'w' ? 'b' : 'w', 'time'); }
   }, 250);
   begin(false);
-  return () => { clearInterval(flag); off(); };
+  return () => { clearInterval(flag); clearTimeout(botTimer); off(); };
 }
 
 /* ============================ CLIENT ============================ */
-function runClient(room, root) {
+function runClient(room, root, watching = () => {}) {
   root.innerHTML = `
   <div class="chs">
     <div class="chs-boardwrap">
@@ -98,10 +119,10 @@ function runClient(room, root) {
   const $ = (q) => root.querySelector(q);
   let st = null, sel = null, recvAt = 0, flip = false, myColor = null, lastGame = 0, confirmResign = false;
 
-  function name(id) { const p = room.players[id]; return p ? p.name : 'Player'; }
+  function name(id) { const p = room.players[id] || (st && st.bots && st.bots[id]); return p ? p.name : 'Player'; }
   function playerCard(color) {
     if (!st) return '';
-    const id = st.seats[color], p = room.players[id] || { color: '#9a94c9', name: 'Player' };
+    const id = st.seats[color], p = room.players[id] || (st.bots && st.bots[id]) || { color: '#9a94c9', name: 'Player' };
     const caps = capturedBy(color);
     const running = !st.over && st.s.turn === color;
     const t = st.clocks ? st.clocks[color] - (running ? st.elapsed + (Date.now() - recvAt) : 0) : null;
@@ -187,6 +208,7 @@ function runClient(room, root) {
     if (msg.t !== 'ch-state') return;
     st = msg; recvAt = Date.now();
     myColor = msg.seats.w === room.myId ? 'w' : msg.seats.b === room.myId ? 'b' : null;
+    watching(!myColor);
     if (msg.game !== lastGame) { lastGame = msg.game; flip = myColor === 'b'; sel = null; $('.chs-over').classList.add('hidden'); }
     render();
     if (msg.over) {

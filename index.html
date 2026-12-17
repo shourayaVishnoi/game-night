@@ -123,6 +123,7 @@
         <div class="panel-head"><h3 id="night-title">TONIGHT'S SCOREBOARD</h3><span aria-hidden="true">🏆</span></div>
         <ol id="night-list" class="night-list"></ol>
         <p id="night-last" class="muted night-last"></p>
+        <button id="awards-btn" class="btn secondary sm hidden">🏅 END-OF-NIGHT AWARDS</button>
       </section>
       <section class="panel chat-panel" aria-labelledby="chat-title">
         <h3 id="chat-title">CHAT</h3>
@@ -172,12 +173,42 @@
       <div id="game-area" class="game-area hidden">
         <div class="game-head">
           <h2 id="game-title" tabindex="-1"></h2>
+          <span id="watch-pill" class="watch-pill hidden" title="You arrived mid-game. You will play in the next one.">👀 WATCHING</span>
+          <button id="howto-open" class="btn ghost sm" aria-controls="howto-card" title="How to play">? HOW TO PLAY</button>
           <button id="leave-game" class="btn ghost sm">BACK TO LOBBY</button>
         </div>
-        <div id="game-root"></div>
+        <div id="next-bar" class="next-bar hidden" role="region" aria-label="What's next">
+          <div class="next-head"><span class="next-title">WHAT'S NEXT?</span><span id="next-note" class="muted"></span></div>
+          <div id="next-opts" class="next-opts"></div>
+        </div>
+        <div class="game-stage">
+          <div id="game-root"></div>
+          <div id="howto-card" class="howto-card hidden" role="dialog" aria-labelledby="howto-card-title">
+            <div class="howto-inner">
+              <span class="kicker">HOW TO PLAY</span>
+              <h3 id="howto-card-title"></h3>
+              <p id="howto-card-text"></p>
+              <dl id="howto-card-keys" class="howto-keys"></dl>
+              <button id="howto-close" class="btn primary">GOT IT</button>
+              <p class="muted howto-hint">Press any key or tap to close. Open it again with “? How to play”.</p>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
   </main>
+
+  <div id="awards-modal" class="awards-modal hidden" role="dialog" aria-modal="true" aria-labelledby="awards-title">
+    <div class="awards-box">
+      <div class="panel-head"><h3 id="awards-title">END-OF-NIGHT AWARDS</h3><button id="awards-close" class="btn ghost sm" aria-label="Close">✕</button></div>
+      <ul id="awards-list" class="awards-list"></ul>
+      <canvas id="awards-canvas" class="awards-canvas" width="1080" height="1350" aria-label="Awards image"></canvas>
+      <div class="awards-actions">
+        <button id="awards-share" class="btn primary">SHARE IMAGE</button>
+        <button id="awards-download" class="btn secondary">DOWNLOAD</button>
+      </div>
+    </div>
+  </div>
 
   <div id="net-status" class="net-status hidden" role="status" aria-live="polite"></div>
   <div id="react-layer" class="react-layer" aria-hidden="true"></div>

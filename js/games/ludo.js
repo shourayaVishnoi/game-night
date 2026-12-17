@@ -2,6 +2,8 @@
 // home column. Landing on a rival knocks them back to base, except on safe star squares.
 // The host rolls the dice and checks every move.
 
+import { makeBots, isBot, botCount, ludoPick } from './bots.js';
+
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const SEATS = [
   { name: 'Magenta', col: '#ff2bd6', start: 0 },
@@ -54,23 +56,28 @@ export default {
   name: 'Neon Ludo',
   ready: true,
   minPlayers: 2,
-  start({ room, root, settings }) {
+  start({ room, root, settings, watching }) {
     const cleanups = [];
-    cleanups.push(runClient(room, root));
+    cleanups.push(runClient(room, root, watching));
     if (room.isHost) cleanups.push(runHost(room, settings));
     return { stop() { cleanups.forEach((f) => f && f()); root.innerHTML = ''; } };
   },
 };
 
 /* ============================ HOST ============================ */
-function runHost(room) {
+function runHost(room, settings) {
   let st, timer, game = 0;
   function begin() {
     const ids = Object.keys(room.players).slice(0, 4);
+    // Computer players fill seats the host asked for, and one always joins a player who is alone.
+    let bots = makeBots(botCount(settings, ids.length, 4));
+    if (ids.length + bots.length < 2) bots = makeBots(1);
+    ids.push(...bots.map((b) => b.id));
     const order = ids.length === 2 ? [0, 2] : [0, 1, 2, 3].slice(0, ids.length);
     const seats = ids.map((id, i) => ({ id, seat: order[i], tokens: [-1, -1, -1, -1], done: false }));
     game++;
-    st = { seats, turn: 0, phase: 'roll', roll: 0, sixes: 0, moves: [], last: null, ranks: [], game, deadline: Date.now() + TURN_MS, log: 'Roll a 6 to bring a token out.' };
+    st = { seats, turn: 0, phase: 'roll', roll: 0, sixes: 0, moves: [], last: null, ranks: [], game, deadline: Date.now() + TURN_MS, log: 'Roll a 6 to bring a token out.',
+      bots: Object.fromEntries(bots.map((b) => [b.id, { name: b.name, color: b.color }])) };
     push();
   }
   const cur = () => st.seats[st.turn];
@@ -78,7 +85,8 @@ function runHost(room) {
   function push() {
     if (st.phase === 'over' && reported !== st) { reported = st; room.result?.(st.ranks.slice(0, 1)); }
     clearTimeout(timer);
-    if (st.phase !== 'over') timer = setTimeout(auto, Math.max(0, st.deadline - Date.now()));
+    // Computer players take their turn after a short pause.
+    if (st.phase !== 'over') timer = setTimeout(auto, isBot(cur().id) && (st.phase === 'roll' || st.phase === 'move') ? 900 : Math.max(0, st.deadline - Date.now()));
     room.broadcast({ t: 'lu-state', st: { ...st, left: st.deadline - Date.now() } });
   }
   function nextTurn(again) {
@@ -133,9 +141,18 @@ function runHost(room) {
   }
   function auto() {
     if (st.phase === 'roll') roll();
-    else if (st.phase === 'move') move(st.moves.slice().sort((a, b) => cur().tokens[b] - cur().tokens[a])[0]);
+    else if (st.phase === 'move') move(isBot(cur().id) ? ludoPick(st.moves, botInfo) : st.moves.slice().sort((a, b) => cur().tokens[b] - cur().tokens[a])[0]);
   }
-  const name = (id) => (room.players[id] ? room.players[id].name : 'Someone');
+  // What a move of token k would do, for the computer players.
+  const rivalsAt = (p) => st.seats.filter((o) => o !== p).flatMap((o) => o.tokens.filter((q) => q >= 0 && q <= 50).map((q) => trackIdx(o.seat, q)));
+  const threatAt = (p, idx) => !SAFE.has(idx) && st.seats.some((o) => o !== p && o.tokens.some((q) => q >= 0 && q <= 50 && ((idx - trackIdx(o.seat, q) + 52) % 52) >= 1 && ((idx - trackIdx(o.seat, q) + 52) % 52) <= 6));
+  function botInfo(k) {
+    const p = cur(), from = p.tokens[k], to = from < 0 ? 0 : from + st.roll;
+    const idx = to <= 50 ? trackIdx(p.seat, to) : -1;
+    return { from, to, home: to === HOME, safe: to > 50 || SAFE.has(idx), captures: idx >= 0 && !SAFE.has(idx) && rivalsAt(p).includes(idx),
+      threatened: from >= 0 && from <= 50 && threatAt(p, trackIdx(p.seat, from)), danger: idx >= 0 && threatAt(p, idx) };
+  }
+  const name = (id) => (room.players[id] ? room.players[id].name : st?.bots?.[id]?.name || 'Someone');
   const off = room.onHost((msg, from) => {
     if (msg.t === 'rejoin') { push(); return; } // a player came back after a refresh: resend the state
     if (msg.t === 'lu-again' && from === room.myId && st.phase === 'over') return begin();
@@ -186,7 +203,7 @@ function boardSVG() {
 const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 const dieHTML = (n) => `<div class="lu-die-face">${Array.from({ length: 9 }, (_, i) => `<i class="${(PIPS[n] || []).includes(i) ? 'on' : ''}"></i>`).join('')}</div>`;
 
-function runClient(room, root) {
+function runClient(room, root, watching = () => {}) {
   root.innerHTML = `
   <div class="lu">
     <div class="lu-boardwrap"><div class="lu-board">${boardSVG()}<div class="lu-tokens"></div></div></div>
@@ -201,7 +218,7 @@ function runClient(room, root) {
   </div>`;
   const $ = (q) => root.querySelector(q);
   let st = null, shown = {}, animKey = '', recvAt = 0, rolledAt = 0;
-  const name = (id) => (room.players[id] ? room.players[id].name : 'Someone');
+  const name = (id) => (room.players[id] ? room.players[id].name : st?.bots?.[id]?.name || 'Someone');
 
   function tokenPositions() {
     const pos = [];
@@ -283,6 +300,7 @@ function runClient(room, root) {
     if (msg.t !== 'lu-state') return;
     const prev = st;
     st = msg.st; recvAt = Date.now();
+    watching(!st.seats.some((s) => s.id === room.myId));
     if (!prev || prev.game !== st.game) { shown = {}; animKey = ''; $('.lu-tokens').innerHTML = ''; $('.lu-over').classList.add('hidden'); }
     const rk = `${st.turn}:${st.roll}:${st.phase}`;
     if (st.roll && (st.phase === 'move' || st.phase === 'show') && rk !== prevRollKey) {

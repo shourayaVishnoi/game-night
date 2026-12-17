@@ -39,12 +39,17 @@ function drawCarPreview(cv, id, color) {
   c.save(); c.translate(cv.width / 2, cv.height / 2); c.scale(cv.width / 70, cv.width / 70); drawCar(c, id, color, true); c.restore();
 }
 
+// Extra health a player can give themselves, so a newcomer can hold their own against a pro.
+const HANDICAP = { key: 'hcap', label: 'HANDICAP (EXTRA HEALTH)', def: '0', choices: [['0', 'None'], ['25', '+25% health'], ['50', '+50% health']].map(([id, name]) => ({ id, name })) };
 const card = (o) => ({ ready: true, minPlayers: 2, ...o });
+// Lobby choices for computer players (the board games can be played alone against them).
+const botLevel = (label, levels) => ({ key: 'bot', label, def: 'off', choices: [{ id: 'off', name: 'Only if I\'m alone', sub: 'A medium bot fills in when you have no opponent' }, ...levels.map(([id, name]) => ({ id, name }))] });
+const botCount = (max) => ({ key: 'bots', label: 'COMPUTER PLAYERS', def: '0', choices: Array.from({ length: max + 1 }, (_, n) => ({ id: String(n), name: n ? `${n} bot${n > 1 ? 's' : ''}` : 'None', sub: n ? '' : 'A bot still joins if you are alone' })) });
 
 export const GAMES = [
   card({
     load: () => import('./sketch.js'), minPlayers: 2,
-    id: 'sketch', group: 'party', name: 'Sketch Showdown', category: 'DRAW & GUESS', accent: 'magenta',
+    id: 'sketch', controls: [['Mouse / finger', 'Draw when it is your turn'], ['Tools', 'Colour, brush size, eraser, undo'], ['Chat box', 'Type your guesses']], group: 'party', name: 'Sketch Showdown', category: 'DRAW & GUESS', accent: 'magenta',
     art: 'linear-gradient(135deg, #ff2bd6 0%, #3a0f6b 71.4%)', icon: '/img/icons/sketch.svg',
     blurb: 'One player draws a secret word while everyone races to guess it in chat.',
     players: '2–10 players', mins: '8 min',
@@ -52,7 +57,7 @@ export const GAMES = [
   }),
   card({
     load: () => import('./turf.js'), minPlayers: 1,
-    id: 'turf', group: 'action', name: 'Neon Turf', category: 'TERRITORY CAPTURE', accent: 'lime',
+    id: 'turf', controls: [['WASD / arrows', 'Steer'], ['Swipe', 'Steer on a touch screen']], group: 'action', name: 'Neon Turf', category: 'TERRITORY CAPTURE', accent: 'lime',
     art: 'linear-gradient(135deg, #b6ff3b 0%, #0e4a3a 71.4%)', icon: '/img/icons/turf.svg',
     blurb: 'Trail light across the grid, loop back home and claim the biggest turf.',
     players: '2–8 players', mins: '5 min',
@@ -60,7 +65,7 @@ export const GAMES = [
   }),
   card({
     load: () => import('./racer.js'), minPlayers: 1,
-    id: 'racer', group: 'action', name: 'Turbo Rush', category: 'CAR RACING', accent: 'amber',
+    id: 'racer', controls: [['W / ↑', 'Accelerate'], ['S / ↓', 'Brake and reverse'], ['A D / ← →', 'Steer'], ['Space', 'Drift'], ['Touch', 'Hold the left or right side to steer']], group: 'action', name: 'Turbo Rush', category: 'CAR RACING', accent: 'amber',
     art: 'linear-gradient(135deg, #ffb020 0%, #5a1a3a 71.4%)', icon: '/img/icons/turbo.svg',
     blurb: 'Drift through neon tracks, grab boosts and cross the line first.',
     players: '2–6 players', mins: '4 min',
@@ -73,7 +78,7 @@ export const GAMES = [
   }),
   card({
     load: () => import('./blaster.js'), minPlayers: 2,
-    id: 'blaster', group: 'action', name: 'Blast Arena', category: 'FPS SHOOTER', accent: 'cyan',
+    id: 'blaster', controls: [['Click', 'Lock the mouse, then shoot'], ['WASD', 'Move'], ['Space', 'Jump'], ['Shift / C', 'Crouch'], ['Right click', 'Aim or scope'], ['R', 'Reload'], ['1 / 2', 'Swap gun'], ['G / Q', 'Throw'], ['Tab', 'Scores']], group: 'action', name: 'Blast Arena', category: 'FPS SHOOTER', accent: 'cyan',
     art: 'linear-gradient(135deg, #00f0ff 0%, #1b1d6b 71.4%)', icon: '/img/icons/blast.svg',
     blurb: 'First-person neon shootouts. Pick your guns and grenades, first to the kill limit wins.',
     players: '2–10 players', mins: '5 min',
@@ -92,53 +97,53 @@ export const GAMES = [
     },
   }),
   card({
-    load: () => import('./chess.js'), minPlayers: 2,
-    id: 'chess', group: 'board', name: 'Neon Chess', category: 'BOARD · 2 PLAYERS', accent: 'violet',
+    load: () => import('./chess.js'), minPlayers: 1,
+    id: 'chess', controls: [['Click a piece', 'See its moves'], ['Click a square', 'Move there'], ['Buttons', 'Offer a draw or resign']], group: 'board', name: 'Neon Chess', category: 'BOARD · 1–2 PLAYERS', accent: 'violet',
     art: 'linear-gradient(135deg, #7b2cff 0%, #1b0f4a 71.4%)', icon: '/img/icons/chess.svg',
     blurb: 'Classic chess on a glowing board. Full rules, clocks, and everyone else can watch.',
-    players: '2 players + spectators', mins: '10 min',
-    howto: 'The first two players in the room play, with colours picked at random, and everyone else watches. Click a piece to see its moves and click a square to move. All the rules apply: castling, en passant, promotion, check and checkmate. The host picks the clock. A rematch swaps colours.',
+    players: '1–2 players + spectators', mins: '10 min',
+    howto: 'The first two players in the room play, with colours picked at random, and everyone else watches. Playing alone, or with a computer level picked, you play the computer. Click a piece to see its moves and click a square to move. All the rules apply: castling, en passant, promotion, check and checkmate. The host picks the clock. A rematch swaps colours.',
     lobbyOpts: {
       hide: ['rounds', 'time', 'map'],
-      host: [{ key: 'clock', label: 'CLOCK', def: '5', choices: [['3', '3 min + 2s'], ['5', '5 min + 3s'], ['10', '10 min + 5s'], ['0', 'No clock']].map(([id, name]) => ({ id, name })) }],
+      host: [botLevel('COMPUTER OPPONENT', [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']]),{ key: 'clock', label: 'CLOCK', def: '5', choices: [['3', '3 min + 2s'], ['5', '5 min + 3s'], ['10', '10 min + 5s'], ['0', 'No clock']].map(([id, name]) => ({ id, name })) }],
     },
   }),
   card({
-    load: () => import('./ludo.js'), minPlayers: 2,
-    id: 'ludo', group: 'board', name: 'Neon Ludo', category: 'BOARD · 2–4 PLAYERS', accent: 'lime',
+    load: () => import('./ludo.js'), minPlayers: 1,
+    id: 'ludo', controls: [['ROLL / Space', 'Roll the die'], ['Click a token', 'Move it']], group: 'board', name: 'Neon Ludo', category: 'BOARD · 1–4 PLAYERS', accent: 'lime',
     art: 'linear-gradient(135deg, #b6ff3b 0%, #3a0f6b 71.4%)', icon: '/img/icons/ludo.svg',
     blurb: 'Roll, race your four tokens home and knock rivals back to base.',
-    players: '2–4 players', mins: '15 min',
+    players: '1–4 players + bots', mins: '15 min',
     howto: 'Take turns rolling the die. You need a 6 to bring a token out. Move a token the number you rolled, and land on a rival to send them back to base (star squares are safe). A 6, a knock-out or getting a token home gives you another roll, but three 6s in a row loses your turn. Get all four tokens into the centre to win.',
-    lobbyOpts: { hide: ['rounds', 'time', 'map'] },
+    lobbyOpts: { hide: ['rounds', 'time', 'map'], host: [botCount(3)] },
   }),
   card({
-    load: () => import('./snakes.js'), minPlayers: 2,
-    id: 'snakes', group: 'board', name: 'Snakes & Ladders', category: 'BOARD · 2–6 PLAYERS', accent: 'amber',
+    load: () => import('./snakes.js'), minPlayers: 1,
+    id: 'snakes', controls: [['ROLL / Space', 'Roll the die']], group: 'board', name: 'Snakes & Ladders', category: 'BOARD · 1–6 PLAYERS', accent: 'amber',
     art: 'linear-gradient(135deg, #ffb020 0%, #0e4a3a 71.4%)', icon: '/img/icons/snakes.svg',
     blurb: 'Roll the dice, climb the ladders, dodge the snakes. First to 100 wins.',
-    players: '2–6 players', mins: '10 min',
+    players: '1–6 players + bots', mins: '10 min',
     howto: 'Take turns rolling the die and moving your token. Land at the bottom of a ladder to climb it, or on a snake head to slide down. You need the exact number to finish on 100, and an overshoot bounces you back. A 6 gives you another roll. The host picks the board.',
     lobbyOpts: {
       hide: ['rounds', 'time', 'map'],
-      host: [{ key: 'board', label: 'BOARD', def: 'classic', choices: [['classic', 'Classic', 'Balanced snakes and ladders'], ['wild', 'Wild', 'More snakes, bigger drops'], ['ladders', 'Ladder Party', 'Lots of ladders, fast games']].map(([id, name, sub]) => ({ id, name, sub })) }],
+      host: [botCount(3), { key: 'board', label: 'BOARD', def: 'classic', choices: [['classic', 'Classic', 'Balanced snakes and ladders'], ['wild', 'Wild', 'More snakes, bigger drops'], ['ladders', 'Ladder Party', 'Lots of ladders, fast games']].map(([id, name, sub]) => ({ id, name, sub })) }],
     },
   }),
   card({
-    load: () => import('./darts.js'), minPlayers: 2,
-    id: 'darts', group: 'sports', name: 'Neon Darts', category: 'DARTS · 2 PLAYERS', accent: 'magenta',
+    load: () => import('./darts.js'), minPlayers: 1,
+    id: 'darts', controls: [['Mouse', 'Aim (hold still to steady)'], ['Click', 'Throw']], group: 'sports', name: 'Neon Darts', category: 'DARTS · 1–2 PLAYERS', accent: 'magenta',
     art: 'linear-gradient(135deg, #ff2bd6 0%, #0b3a5a 71.4%)', icon: '/img/icons/darts.svg',
     blurb: 'Steady your hand and hit the treble twenty. Classic 501 for two.',
-    players: '2 players + spectators', mins: '8 min',
+    players: '1–2 players + spectators', mins: '8 min',
     howto: 'Move the mouse to aim and click to throw. Your hand sways, so hold still for a moment to steady it. In 501 or 301 you count down to exactly zero (a bust resets your turn). In double out you must finish on a double. In High score, the most points after 8 rounds wins.',
     lobbyOpts: {
       hide: ['rounds', 'time', 'map'],
-      host: [{ key: 'dmode', label: 'GAME', def: '501', choices: Object.entries(DART_MODES).map(([id, m]) => ({ id, name: m.name })) }],
+      host: [botLevel('COMPUTER OPPONENT', [['easy', 'Easy'], ['medium', 'Club'], ['pro', 'Pro']]), { key: 'dmode', label: 'GAME', def: '501', choices: Object.entries(DART_MODES).map(([id, m]) => ({ id, name: m.name })) }],
     },
   }),
   card({
     load: () => import('./archery.js'), minPlayers: 1,
-    id: 'archery', group: 'sports', isNew: true, name: 'Neon Archery', category: 'ARCHERY · 1–10 PLAYERS', accent: 'amber',
+    id: 'archery', controls: [['Hold the mouse', 'Draw the bow'], ['Release', 'Shoot']], group: 'sports', isNew: true, name: 'Neon Archery', category: 'ARCHERY · 1–10 PLAYERS', accent: 'amber',
     art: 'linear-gradient(135deg, #ffb020 0%, #3a0f6b 71.4%)', icon: '/img/icons/archery.svg',
     blurb: 'Draw, hold your breath, loose. Beat the wind for the gold.',
     players: '1–10 players', mins: '5 min',
@@ -147,7 +152,7 @@ export const GAMES = [
   }),
   card({
     load: () => import('./brawlball.js'), minPlayers: 2,
-    id: 'brawlball', group: 'sports', isNew: true, name: 'Brawl Ball', category: 'TEAM SPORT · 2–10 PLAYERS', accent: 'cyan',
+    id: 'brawlball', controls: [['WASD / arrows', 'Move'], ['Mouse', 'Aim'], ['Click', 'Attack, or kick the ball'], ['E / right click', 'Super'], ['Touch', 'Joystick and buttons']], group: 'sports', isNew: true, name: 'Brawl Ball', category: 'TEAM SPORT · 2–10 PLAYERS', accent: 'cyan',
     art: 'linear-gradient(135deg, #00f0ff 0%, #5a1a3a 71.4%)', icon: '/img/icons/brawlball.svg',
     blurb: 'Two teams, one ball. Blast your way through and score in the enemy goal.',
     players: '2–10 players', mins: '4 min',
@@ -155,12 +160,16 @@ export const GAMES = [
     lobbyOpts: {
       hide: ['rounds', 'map'], labels: { time: 'MATCH TIME' }, fmt: { time: (v) => ({ 60: '2 min', 90: '3 min', 120: '4 min' })[v] || v },
       host: [{ key: 'goals', label: 'GOALS TO WIN', def: '2', choices: ['1', '2', '3', '5'].map((v) => ({ id: v, name: v + (v === '1' ? ' goal' : ' goals') })) }],
-      player: [{ key: 'brawler', label: 'YOUR BRAWLER', def: 'blitz', choices: BRAWLER_IDS.map((id) => ({ id, name: BRAWLERS[id].name, sub: BRAWLERS[id].role })), draw: drawBrawlerIcon, w: 64, h: 56 }],
+      player: [
+        { key: 'brawler', label: 'YOUR BRAWLER', def: 'blitz', choices: BRAWLER_IDS.map((id) => ({ id, name: BRAWLERS[id].name, sub: BRAWLERS[id].role })), draw: drawBrawlerIcon, w: 64, h: 56 },
+        { key: 'team', label: 'YOUR TEAM', def: 'auto', choices: [['auto', 'Any team', 'Fill whichever team is smaller'], ['cyan', 'Cyan', 'Left goal'], ['magenta', 'Magenta', 'Right goal']].map(([id, name, sub]) => ({ id, name, sub })) },
+        HANDICAP,
+      ],
     },
   }),
   card({
     load: () => import('./stickman.js'), minPlayers: 2,
-    id: 'stickman', group: 'action', isNew: true, name: 'Stick Brawl', category: 'FIGHTING · 2–4 PLAYERS', accent: 'magenta',
+    id: 'stickman', controls: [['A D / ← →', 'Move'], ['W / Space', 'Jump (again in the air)'], ['J / click', 'Light attack'], ['K / right click', 'Heavy attack'], ['L / Shift', 'Block'], ['Touch', 'Joystick and buttons']], group: 'action', isNew: true, name: 'Stick Brawl', category: 'FIGHTING · 2–4 PLAYERS', accent: 'magenta',
     art: 'linear-gradient(135deg, #ff2bd6 0%, #1b1d6b 71.4%)', icon: '/img/icons/stickman.svg',
     blurb: 'Stickmen, melee weapons, floating rooftops. Last one standing wins.',
     players: '2–4 players', mins: '5 min',
@@ -173,14 +182,19 @@ export const GAMES = [
   }),
   card({
     load: () => import('./wrestling.js'), minPlayers: 2,
-    id: 'wrestling', group: 'action', isNew: true, name: 'Ring Rumble', category: 'WRESTLING · 2–4 PLAYERS', accent: 'violet',
+    id: 'wrestling', controls: [['A D', 'Move'], ['J / K', 'Punch / kick'], ['L', 'Lock up, or submission on a downed rival'], ['E', 'Signature or finisher'], ['W', 'Climb a corner'], ['P', 'Pin'], ['Mash J', 'Kick out or escape'], ['Touch', 'Joystick and buttons']], group: 'action', isNew: true, name: 'Ring Rumble', category: 'WRESTLING · 2–4 PLAYERS', accent: 'violet',
     art: 'linear-gradient(135deg, #7b2cff 0%, #ff2bd6 55%, #1b1d6b 100%)', icon: '/img/icons/wrestling.svg',
     blurb: 'Strikes, grapples, high-flyers and finishers. Pin or make them tap.',
     players: '2–4 players', mins: '5 min',
     howto: 'Pick a wrestler style. J punches, K kicks, L locks up. In a grapple: J suplex, K slam, L Irish whip, E signature (half momentum) or finisher (full). Climb a corner with W and dive with J. Pin a downed rival with P for a three count, or press L on them for a submission. Mash J to kick out or escape. Last one standing, by pin or tap-out, wins.',
     lobbyOpts: {
       hide: ['rounds', 'time', 'map'],
-      player: [{ key: 'wrestler', label: 'YOUR WRESTLER', def: 'titan', choices: RR_IDS.map((id) => ({ id, name: RR_STYLES[id].name, sub: RR_STYLES[id].role })), draw: drawStyleIcon, w: 64, h: 72 }],
+      host: [{ key: 'rrmode', label: 'MATCH TYPE', def: 'ffa', choices: [['ffa', 'Every wrestler for themselves'], ['teams', 'Tag teams (2 vs 2)', 'Teammates can\'t hurt each other; one fall wins it for the team']].map(([id, name, sub]) => ({ id, name, sub })) }],
+      player: [
+        { key: 'wrestler', label: 'YOUR WRESTLER', def: 'titan', choices: RR_IDS.map((id) => ({ id, name: RR_STYLES[id].name, sub: RR_STYLES[id].role })), draw: drawStyleIcon, w: 64, h: 72 },
+        { key: 'team', label: 'YOUR TEAM (TAG TEAMS)', def: 'auto', choices: [['auto', 'Any team'], ['cyan', 'Cyan'], ['magenta', 'Magenta']].map(([id, name]) => ({ id, name })) },
+        HANDICAP,
+      ],
     },
   }),
 ];

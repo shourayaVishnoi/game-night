@@ -2,6 +2,7 @@
 // sways, and the longer you wait the steadier it gets), click to throw.
 // The host adds a little scatter to each throw and keeps the score.
 import { MODES } from './darts-data.js';
+import { makeBots, isBot, dartsAim, dartsWobble } from './bots.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ORDER = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
@@ -26,9 +27,9 @@ export default {
   name: 'Neon Darts',
   ready: true,
   minPlayers: 2,
-  start({ room, root, settings }) {
+  start({ room, root, settings, watching }) {
     const cleanups = [];
-    cleanups.push(runClient(room, root));
+    cleanups.push(runClient(room, root, watching));
     if (room.isHost) cleanups.push(runHost(room, settings));
     return { stop() { cleanups.forEach((f) => f && f()); root.innerHTML = ''; } };
   },
@@ -38,19 +39,38 @@ export default {
 function runHost(room, settings) {
   const modeId = MODES[settings?.dmode] ? settings.dmode : '501';
   const M = MODES[modeId];
-  let st;
+  let st, botTimer, paused = false;   // paused: a bust is on show before the turn passes
+  // A computer opponent plays when the host picked a level, or when only one person is here.
+  const level = ['easy', 'medium', 'pro'].includes(settings?.bot) ? settings.bot : null;
+  const bot = makeBots(1)[0];
+  const bots = { [bot.id]: { name: `${bot.name.replace(' 🤖', '')} (${({ easy: 'easy', medium: 'club', pro: 'pro' })[level || 'medium']}) 🤖`, color: bot.color } };
   function begin(swap) {
+    paused = false;
     let ids = Object.keys(room.players).slice(0, 2);
-    if (st && swap && st.players.every((p) => room.players[p.id])) ids = st.players.map((p) => p.id).reverse();
-    st = { mode: modeId, players: ids.map((id) => ({ id, score: M.start, darts: 0, hist: [] })), turn: 0, round: 1, visit: [], visitStart: M.start, darts: [], winner: null, game: (st?.game || 0) + 1, msg: '' };
+    if (level || ids.length < 2) ids = [ids[0], bot.id];
+    if (st && swap && st.players.every((p) => room.players[p.id] || isBot(p.id))) ids = st.players.map((p) => p.id).reverse();
+    st = { bots, mode: modeId, players: ids.map((id) => ({ id, score: M.start, darts: 0, hist: [] })), turn: 0, round: 1, visit: [], visitStart: M.start, darts: [], winner: null, game: (st?.game || 0) + 1, msg: '' };
     push();
   }
   let reported = null;
   const push = () => {
     if (st.winner && reported !== st) { reported = st; room.result?.(st.winner === 'draw' ? [] : [st.winner]); }
     room.broadcast({ t: 'dt-state', st });
+    clearTimeout(botTimer);
+    const p = st.players[st.turn];
+    if (!st.winner && !paused && p && isBot(p.id) && st.visit.length < 3) botTimer = setTimeout(botThrow, st.visit.length ? 1300 : 1700);
   };
+  function botThrow() {
+    const p = st.players[st.turn];
+    if (st.winner || !p || !isBot(p.id) || st.visit.length >= 3) return;
+    const [ax, ay] = dartsAim(p.score, M), w = dartsWobble(level || 'medium');
+    const g = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
+    const x = ax + g() * w, y = ay + g() * w;
+    room.broadcast({ t: 'dt-aim', id: p.id, x, y });
+    setTimeout(() => throwDart(p.id, x, y, 1), 450);
+  }
   function endVisit() {
+    paused = false;
     const p = st.players[st.turn];
     p.hist.push(st.visit.reduce((a, d) => a + (d.bust ? 0 : d.v), 0));
     st.visit = [];
@@ -70,12 +90,15 @@ function runHost(room, settings) {
     if (msg.t === 'dt-again' && from === room.myId && st.winner) return begin(true);
     if (msg.t === 'left' && !st.winner && st.players.some((p) => p.id === from)) { st.winner = st.players.find((p) => p.id !== from)?.id || 'draw'; st.msg = 'Opponent left.'; return push(); }
     if (msg.t === 'dt-aim' && st.players[st.turn]?.id === from) room.broadcast({ t: 'dt-aim', id: from, x: +msg.x || 0, y: +msg.y || 0 });
-    if (msg.t !== 'dt-throw' || st.winner || st.players[st.turn].id !== from || st.visit.length >= 3) return;
+    if (msg.t === 'dt-throw') throwDart(from, msg.x, msg.y, msg.steady);
+  });
+  function throwDart(from, mx, my, ms) {
+    if (st.winner || paused || st.players[st.turn].id !== from || st.visit.length >= 3) return;
     const p = st.players[st.turn];
-    const steady = Math.max(0, Math.min(1, +msg.steady || 0));
+    const steady = Math.max(0, Math.min(1, +ms || 0));
     const spread = 0.05 + 0.05 * (1 - steady);
     const g = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
-    const x = Math.max(-1.3, Math.min(1.3, +msg.x || 0)) + g() * spread, y = Math.max(-1.3, Math.min(1.3, +msg.y || 0)) + g() * spread;
+    const x = Math.max(-1.3, Math.min(1.3, +mx || 0)) + g() * spread, y = Math.max(-1.3, Math.min(1.3, +my || 0)) + g() * spread;
     const s = scoreAt(x, y);
     const d = { x, y, v: s.v, label: s.label, id: from, n: Date.now() };
     p.darts++;
@@ -83,7 +106,7 @@ function runHost(room, settings) {
     else {
       const left = p.score - s.v;
       const bust = left < 0 || (M.doubleOut && (left === 1 || (left === 0 && s.mult !== 2)));
-      if (bust) { d.bust = true; p.score = st.visitStart; st.visit.push(d); st.darts.push(d); st.msg = 'BUST!'; push(); st.msg = ''; setTimeout(endVisit, 1600); return; }
+      if (bust) { paused = true; d.bust = true; p.score = st.visitStart; st.visit.push(d); st.darts.push(d); st.msg = 'BUST!'; push(); st.msg = ''; setTimeout(endVisit, 1600); return; }
       p.score = left; st.visit.push(d);
       if (left === 0) { st.darts.push(d); st.winner = from; st.msg = `Checkout on ${s.label}!`; return push(); }
     }
@@ -91,9 +114,9 @@ function runHost(room, settings) {
     st.msg = '';
     push();
     if (st.visit.length >= 3) setTimeout(endVisit, 1500);
-  });
+  }
   begin(false);
-  return () => off();
+  return () => { clearTimeout(botTimer); off(); };
 }
 
 /* ============================ CLIENT ============================ */
@@ -135,7 +158,7 @@ function drawDart(c, x, y, color, t = 1) {
   c.fillStyle = '#ffffff'; c.beginPath(); c.arc(px, py, 2.2, 0, 7); c.fill();
 }
 
-function runClient(room, root) {
+function runClient(room, root, watching = () => {}) {
   root.innerHTML = `
   <div class="dt">
     <div class="dt-stage">
@@ -157,8 +180,8 @@ function runClient(room, root) {
   const boardLayer = document.createElement('canvas'); boardLayer.width = boardLayer.height = SIZE;
   drawBoard(boardLayer.getContext('2d'));
   let st = null, aim = { x: 0, y: -0.35 }, mouse = null, steadyT = 0, lastMoveAt = performance.now(), remoteAim = null, thrownAt = {}, lastAimSend = 0, raf = 0;
-  const name = (id) => (room.players[id] ? room.players[id].name : 'Player');
-  const colorOf = (id) => (room.players[id] ? room.players[id].color : '#9a94c9');
+  const name = (id) => (room.players[id] ? room.players[id].name : st?.bots?.[id]?.name || 'Player');
+  const colorOf = (id) => (room.players[id] ? room.players[id].color : st?.bots?.[id]?.color || '#9a94c9');
   const myTurn = () => st && !st.winner && st.players[st.turn] && st.players[st.turn].id === room.myId && st.visit.length < 3;
 
   const toBoard = (e) => { const r = canvas.getBoundingClientRect(); return { x: ((e.clientX - r.left) / r.width * SIZE - CX) / RAD, y: ((e.clientY - r.top) / r.height * SIZE - CY) / RAD }; };
@@ -231,6 +254,7 @@ function runClient(room, root) {
     const prev = st && st.game === msg.st.game ? st : null;
     if (!prev) $('.dt-over').classList.add('hidden');
     st = msg.st;
+    watching(!st.players.some((p) => p.id === room.myId));
     if (!prev) for (const d of st.darts) thrownAt[d.n] = 0;
     render(prev);
     if (st.winner) {

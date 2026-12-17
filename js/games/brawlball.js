@@ -54,20 +54,29 @@ function runHost(room, settings) {
   const P = {};
   let ball, shots = [], lobs = [], fx = [], score = [0, 0], phase = 'kickoff', phaseEnd = 0, endsAt = 0, overtime = false, winner = null, game = 0, lastScorer = null;
 
+  // Handicaps: a player can pick extra health in the lobby so mixed-skill groups stay close.
+  const hpOf = (id, b) => Math.round(BRAWLERS[b].hp * ({ '25': 1.25, '50': 1.5 }[picks[id]?.hcap] || 1));
+  // Teams: players can ask for a side in the lobby; everyone else fills the smaller team.
+  const wants = (id) => ({ cyan: 0, magenta: 1 })[picks[id]?.team];
   const spawnPos = (team, i, n) => ({ x: team === 0 ? 140 : FW - 140, y: FH / 2 + (i - (n - 1) / 2) * 120 });
   function setup() {
     const ids = Object.keys(room.players);
+    const size = [0, 0], teamOf = {};
+    for (const id of ids) if (wants(id) !== undefined) { teamOf[id] = wants(id); size[wants(id)]++; }
+    for (const id of ids) if (teamOf[id] === undefined) { teamOf[id] = size[0] <= size[1] ? 0 : 1; size[teamOf[id]]++; }
+    // Never leave a side empty: if everyone asked for the same team, the last one switches.
+    if (ids.length >= 2 && (!size[0] || !size[1])) { const full = size[0] ? 0 : 1, mover = ids.filter((id) => teamOf[id] === full).pop(); teamOf[mover] = 1 - full; }
     ids.forEach((id, i) => {
-      const team = i % 2;
+      const team = teamOf[id];
       const b = BRAWLER_IDS.includes(picks[id]?.brawler) ? picks[id].brawler : BRAWLER_IDS[i % BRAWLER_IDS.length];
-      P[id] = { id, team, b, hp: BRAWLERS[b].hp, alive: true, x: 0, y: 0, in: { mx: 0, my: 0, a: 0 }, ammo: BRAWLERS[b].ammo, reloadT: 0, sup: 0, lastHurt: 0, lastAct: 0, respawnAt: 0, kickCd: 0, queue: [], dash: null, goals: 0, kos: 0 };
+      P[id] = { id, team, b, max: hpOf(id, b), hp: hpOf(id, b), alive: true, x: 0, y: 0, in: { mx: 0, my: 0, a: 0 }, ammo: BRAWLERS[b].ammo, reloadT: 0, sup: 0, lastHurt: 0, lastAct: 0, respawnAt: 0, kickCd: 0, queue: [], dash: null, goals: 0, kos: 0 };
     });
     game++;
   }
   function placeAll() {
     for (const t of [0, 1]) {
       const team = Object.values(P).filter((p) => p.team === t);
-      team.forEach((p, i) => { Object.assign(p, spawnPos(t, i, team.length), { alive: true, hp: BRAWLERS[p.b].hp, dash: null, queue: [] }); });
+      team.forEach((p, i) => { Object.assign(p, spawnPos(t, i, team.length), { alive: true, hp: p.max, dash: null, queue: [] }); });
     }
     ball = { x: FW / 2, y: FH / 2, vx: 0, vy: 0, carrier: null, z: 0 };
     shots = []; lobs = [];
@@ -81,12 +90,13 @@ function runHost(room, settings) {
   const off = room.onHost((msg, from) => {
     if (msg.t === 'bb-again' && from === room.myId && phase === 'over') return begin();
     if (msg.t === 'left') { if (P[from] && ball.carrier === from) ball.carrier = null; delete P[from]; return; }
+    if (msg.t === 'away') { if (P[from]) P[from].in = { mx: 0, my: 0, a: P[from].in.a }; return; }
     const p = P[from];
     if (!p) {
       if (room.players[from] && msg.t === 'bb-in') {
-        const n = Object.values(P), team = n.filter((q) => q.team === 0).length <= n.filter((q) => q.team === 1).length ? 0 : 1;
+        const n = Object.values(P), team = wants(from) ?? (n.filter((q) => q.team === 0).length <= n.filter((q) => q.team === 1).length ? 0 : 1);
         const b = BRAWLER_IDS.includes(picks[from]?.brawler) ? picks[from].brawler : 'blitz';
-        P[from] = { id: from, team, b, hp: BRAWLERS[b].hp, alive: true, ...spawnPos(team, 0, 1), in: { mx: 0, my: 0, a: 0 }, ammo: 3, reloadT: 0, sup: 0, lastHurt: 0, lastAct: 0, respawnAt: 0, kickCd: 0, queue: [], dash: null, goals: 0, kos: 0 };
+        P[from] = { id: from, team, b, max: hpOf(from, b), hp: hpOf(from, b), alive: true, ...spawnPos(team, 0, 1), in: { mx: 0, my: 0, a: 0 }, ammo: 3, reloadT: 0, sup: 0, lastHurt: 0, lastAct: 0, respawnAt: 0, kickCd: 0, queue: [], dash: null, goals: 0, kos: 0 };
       }
       return;
     }
@@ -146,12 +156,12 @@ function runHost(room, settings) {
       const B = BRAWLERS[p.b];
       if (!room.players[p.id]) { delete P[p.id]; continue; }
       if (!p.alive) {
-        if (now >= p.respawnAt && phase === 'play') { const sp = spawnPos(p.team, 0, 1); Object.assign(p, sp, { alive: true, hp: B.hp, ammo: B.ammo }); }
+        if (now >= p.respawnAt && phase === 'play') { const sp = spawnPos(p.team, 0, 1); Object.assign(p, sp, { alive: true, hp: p.max, ammo: B.ammo }); }
         continue;
       }
       // reload & regen
       if (p.ammo < B.ammo) { p.reloadT += dt; if (p.reloadT >= B.reload) { p.reloadT = 0; p.ammo++; } } else p.reloadT = 0;
-      if (now - p.lastHurt > 3000 && now - p.lastAct > 3000 && p.hp < B.hp) p.hp = Math.min(B.hp, p.hp + B.hp * 0.13 * dt);
+      if (now - p.lastHurt > 3000 && now - p.lastAct > 3000 && p.hp < p.max) p.hp = Math.min(p.max, p.hp + p.max * 0.13 * dt);
       // queued burst shots
       while (p.queue.length && p.queue[0].at <= now) {
         const q = p.queue.shift(), sp = q.A.spread || 0.03, aa = q.a + (Math.random() - 0.5) * sp * 2;
@@ -250,7 +260,7 @@ function runHost(room, settings) {
       t: 'bb-state', game, phase, score, overtime, winner, goalsToWin,
       left: phase === 'kickoff' ? Math.max(0, phaseEnd - now) : Math.max(0, endsAt - now),
       kick: phase === 'kickoff' ? Math.max(0, phaseEnd - now) : 0,
-      pl: Object.values(P).map((p) => [p.id, p.team, p.b, Math.round(p.x), Math.round(p.y), Math.round(p.hp), p.alive ? 1 : 0, p.ammo + Math.min(0.99, p.reloadT / BRAWLERS[p.b].reload), Math.round((p.sup / SUPER_CHARGE) * 100), +p.in.a.toFixed(2), p.goals, p.kos, p.alive ? 0 : Math.max(0, p.respawnAt - now)]),
+      pl: Object.values(P).map((p) => [p.id, p.team, p.b, Math.round(p.x), Math.round(p.y), Math.round(p.hp), p.alive ? 1 : 0, p.ammo + Math.min(0.99, p.reloadT / BRAWLERS[p.b].reload), Math.round((p.sup / SUPER_CHARGE) * 100), +p.in.a.toFixed(2), p.goals, p.kos, p.alive ? 0 : Math.max(0, p.respawnAt - now), p.max]),
       ball: [Math.round(ball.x), Math.round(ball.y), ball.carrier],
       shots: shots.map((s) => [Math.round(s.x), Math.round(s.y), s.team, s.r, s.sup ? 1 : 0]),
       lobs: lobs.map((l) => [l.x0, l.y0, l.x1, l.y1, Math.min(1, (now - l.t0) / l.dur), l.A.radius, l.team]),
@@ -373,7 +383,7 @@ function runClient(room, root) {
     else { c.fillRect(6, -8, 8, 5); c.fillRect(6, 3, 8, 5); c.fillStyle = '#3a3478'; c.fillRect(14, -4, 14, 8); }
     c.restore();
     // hp bar + name
-    const w = 56, frac = hp / B.hp;
+    const w = 56, frac = hp / (p[13] || B.hp);
     c.fillStyle = '#07061acc'; c.fillRect(x * S - w / 2, y * S - PR * S - 20, w, 7);
     c.fillStyle = mine ? '#b6ff3b' : team === myTeam() ? '#00f0ff' : '#ff2bd6'; c.fillRect(x * S - w / 2, y * S - PR * S - 20, w * frac, 7);
     c.fillStyle = '#f4f2ff'; c.font = '700 12px "Chakra Petch", sans-serif'; c.textAlign = 'center';

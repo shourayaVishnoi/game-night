@@ -19,9 +19,9 @@ export default {
   name: 'Turbo Rush',
   ready: true,
   minPlayers: 1,
-  start({ room, root, settings }) {
+  start({ room, root, settings, watching }) {
     const cleanups = [];
-    cleanups.push(runClient(room, root, settings));
+    cleanups.push(runClient(room, root, settings, watching));
     if (room.isHost) cleanups.push(runHost(room, settings));
     return { stop() { cleanups.forEach((f) => f && f()); root.innerHTML = ''; } };
   },
@@ -35,19 +35,21 @@ function runHost(room, settings) {
   const track = settings?.track || 'oval';
   const cars = carsFrom(settings);
   const grid = Object.keys(room.players);
-  let phase = 'countdown', firstFinish = 0;
+  let phase = 'countdown', firstFinish = 0, goAt = 0, raceAt = 0;
   const pos = {};
   const finished = [];
   let goTimer;
 
   const begin = () => {
     room.broadcast({ t: 'tr-setup', track, laps, grid, cars, countdown: 4000 });
-    clearTimeout(goTimer); goTimer = setTimeout(() => { phase = 'race'; }, 4000);
+    goAt = Date.now() + 4000;
+    clearTimeout(goTimer); goTimer = setTimeout(() => { phase = 'race'; raceAt = Date.now(); }, 4000);
   };
 
   const relay = setInterval(() => {
     if (phase === 'race' && finished.length) {
-      const everyone = Object.keys(room.players).every((id) => finished.some((f) => f.id === id));
+      // Only racers still in the room count; people watching never finish.
+      const everyone = grid.filter((id) => room.players[id] && !room.players[id].away).every((id) => finished.some((f) => f.id === id));
       if (everyone || Date.now() - firstFinish > 30000) end();
     }
     room.broadcast({ t: 'tr-cars', cars: pos, phase, finished });
@@ -57,13 +59,22 @@ function runHost(room, settings) {
     if (phase === 'over') return;
     phase = 'over';
     room.result?.(finished.slice(0, 1).map((f) => f.id));
-    const rest = Object.keys(room.players).filter((id) => !finished.some((f) => f.id === id))
+    const rest = grid.filter((id) => room.players[id] && !finished.some((f) => f.id === id))
       .sort((a, b) => ((pos[b] && pos[b][5]) || 0) - ((pos[a] && pos[a][5]) || 0));
     room.broadcast({ t: 'tr-over', finished, dnf: rest });
   }
 
   const off = room.onHost((msg, from) => {
-    if (msg.t === 'tr-pos' && Array.isArray(msg.s)) pos[from] = msg.s;
+    if (msg.t === 'rejoin') {
+      // Someone refreshed or arrived mid-race: send them the race as it stands.
+      // A racer comes back where they were; anyone new watches until the next race.
+      const now = Date.now();
+      room.sendTo(from, { t: 'tr-setup', track, laps, grid, cars, countdown: phase === 'countdown' ? Math.max(0, goAt - now) : 0,
+        resume: phase === 'countdown' ? null : { elapsed: now - raceAt, s: pos[from] || null, done: finished.find((f) => f.id === from) || null } });
+      if (phase === 'over') room.sendTo(from, { t: 'tr-over', finished, dnf: grid.filter((id) => room.players[id] && !finished.some((f) => f.id === id)) });
+      return;
+    }
+    if (msg.t === 'tr-pos' && Array.isArray(msg.s) && grid.includes(from)) pos[from] = msg.s;
     if (msg.t === 'tr-finish' && phase === 'race' && !finished.some((f) => f.id === from)) {
       finished.push({ id: from, time: +msg.time || 0, best: +msg.best || 0 });
       if (finished.length === 1) firstFinish = Date.now();
@@ -81,7 +92,7 @@ function runHost(room, settings) {
 }
 
 /* ============================ CLIENT ============================ */
-function runClient(room, root, settings) {
+function runClient(room, root, settings, watching = () => {}) {
   root.innerHTML = `
   <div class="tr">
     <div class="arena-wrap">
@@ -108,6 +119,7 @@ function runClient(room, root, settings) {
   const me = { x: 0, y: 0, a: 0, vx: 0, vy: 0, prog: 0, idx: 0, boost: 0, done: false, finishMs: 0, lapStart: 0, best: 0, last: 0, lap: 0, wrong: 0 };
   let trackLayer = null, skidLayer = null, skidCtx = null;
   let shake = 0;
+  let spectator = false;     // arrived mid-race: follow the leader instead of driving
 
   const color = (id) => (room.players[id] ? room.players[id].color : '#888');
   const name = (id) => (room.players[id] ? room.players[id].name : '?');
@@ -213,8 +225,19 @@ function runClient(room, root, settings) {
     if (msg.t === 'tr-setup') {
       T = buildTrack(msg.track); laps = msg.laps; carStyles = msg.cars || {};
       renderTrackLayer(); placeOnGrid(msg.grid);
+      spectator = !msg.grid.includes(room.myId); watching(spectator);
       phase = 'countdown'; goAt = performance.now() + msg.countdown; finished = [];
       overlay.classList.add('hidden');
+      const r = msg.resume;
+      if (r) {
+        const now = performance.now();
+        phase = 'race'; raceStart = now - r.elapsed; goAt = raceStart;
+        if (r.s && !spectator) {
+          const [x, y, a, , , prog] = r.s;
+          Object.assign(me, { x, y, a, vx: 0, vy: 0, prog, idx: ((Math.round(prog) % T.N) + T.N) % T.N, lap: Math.max(0, Math.floor(prog / T.N)), lapStart: now });
+        }
+        if (r.done) Object.assign(me, { done: true, finishMs: r.done.time, best: r.done.best });
+      }
     }
     if (msg.t === 'tr-cars') {
       prevOthers = others; others = msg.cars; othersAt = performance.now(); finished = msg.finished;
@@ -323,10 +346,15 @@ function runClient(room, root, settings) {
     const dt = Math.min(0.033, (now - last) / 1000); last = now;
     if (!trackLayer) { renderTrackLayer(); placeOnGrid(Object.keys(room.players)); }
     if (phase === 'countdown' && now >= goAt) { phase = 'race'; raceStart = now; me.lapStart = now; }
-    if (phase === 'race' || (phase === 'over' && me.done)) physics(dt, now);
+    if (!spectator && (phase === 'race' || (phase === 'over' && me.done))) physics(dt, now);
+    if (spectator) {
+      // Watching: the camera follows whoever is in front.
+      const lead = Object.entries(others).filter(([id, s]) => s && room.players[id]).sort((p, q) => (q[1][5] || 0) - (p[1][5] || 0))[0];
+      if (lead) { me.x = lead[1][0]; me.y = lead[1][1]; me.a = lead[1][2]; me.vx = me.vy = 0; }
+    }
 
     sendAcc += dt * 1000;
-    if (sendAcc >= SEND_MS) {
+    if (sendAcc >= SEND_MS && !spectator) {
       sendAcc = 0;
       room.send({ t: 'tr-pos', s: [Math.round(me.x), Math.round(me.y), +me.a.toFixed(2), Math.round(Math.hypot(me.vx, me.vy)), me.boost > 0 ? 1 : 0, Math.round(me.prog)] });
     }
@@ -357,7 +385,7 @@ function runClient(room, root, settings) {
       let da = s[2] - p[2]; da = Math.atan2(Math.sin(da), Math.cos(da));
       car(p[0] + (s[0] - p[0]) * a, p[1] + (s[1] - p[1]) * a, p[2] + da * a, id, s[4]);
     }
-    car(me.x, me.y, me.a, room.myId, me.boost > 0);
+    if (!spectator) car(me.x, me.y, me.a, room.myId, me.boost > 0);
     ctx.restore();
 
     // minimap
@@ -367,7 +395,7 @@ function runClient(room, root, settings) {
     T.line.forEach(([x, y], i) => (i ? ctx.lineTo(mx + x * mw / T.W, my + y * mh / T.H) : ctx.moveTo(mx + x * mw / T.W, my + y * mh / T.H)));
     ctx.closePath(); ctx.stroke();
     for (const [id, s] of Object.entries(others)) if (s && id !== room.myId) { ctx.fillStyle = color(id); ctx.beginPath(); ctx.arc(mx + s[0] * mw / T.W, my + s[1] * mh / T.H, 3.5, 0, 7); ctx.fill(); }
-    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(mx + me.x * mw / T.W, my + me.y * mh / T.H, 5, 0, 7); ctx.fill();
+    if (!spectator) { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(mx + me.x * mw / T.W, my + me.y * mh / T.H, 5, 0, 7); ctx.fill(); }
 
     // countdown lights
     if (phase === 'countdown') {
@@ -386,17 +414,18 @@ function runClient(room, root, settings) {
     }
 
     // HUD
-    const all = { ...others, [room.myId]: [me.x, me.y, me.a, 0, 0, me.prog] };
+    const all = spectator ? { ...others } : { ...others, [room.myId]: [me.x, me.y, me.a, 0, 0, me.prog] };
     const order = Object.keys(all).filter((id) => room.players[id]).sort((p, q) => {
       const fp = finished.findIndex((f) => f.id === p), fq = finished.findIndex((f) => f.id === q);
       if (fp >= 0 || fq >= 0) return (fp < 0 ? 99 : fp) - (fq < 0 ? 99 : fq);
       return (all[q][5] || 0) - (all[p][5] || 0);
     });
     const lapShown = Math.max(1, Math.min(laps, Math.floor(me.prog / T.N) + 1));
-    $('.tr-lap').textContent = me.done ? 'FINISHED' : `LAP ${lapShown}/${laps}`;
-    $('.tr-pos').innerHTML = `<b>${ord(order.indexOf(room.myId) + 1)}</b> / ${order.length}${phase === 'race' && !me.done ? ` · ${fmtT(now - raceStart)}` : me.done ? ` · ${fmtT(me.finishMs)}` : ''}`;
+    $('.tr-lap').textContent = spectator ? 'WATCHING' : me.done ? 'FINISHED' : `LAP ${lapShown}/${laps}`;
+    if (spectator) $('.tr-pos').innerHTML = phase === 'race' ? `<b>${fmtT(now - raceStart)}</b>` : '';
+    else $('.tr-pos').innerHTML = `<b>${ord(order.indexOf(room.myId) + 1)}</b> / ${order.length}${phase === 'race' && !me.done ? ` · ${fmtT(now - raceStart)}` : me.done ? ` · ${fmtT(me.finishMs)}` : ''}`;
     $('.hud-board').innerHTML = order.slice(0, 8).map((id, i) => `<li class="${id === room.myId ? 'me' : ''}"><span>${i + 1}</span><b style="color:${color(id)}">${esc(name(id))}</b><em>${finished.some((f) => f.id === id) ? '🏁' : ''}</em></li>`).join('');
-    $('.tr-times').innerHTML = phase === 'race' && !me.done ? `<div>LAP ${fmtT(now - me.lapStart)}</div>${me.last ? `<div>LAST ${fmtT(me.last)}</div>` : ''}${me.best ? `<div>BEST ${fmtT(me.best)}</div>` : ''}` : '';
+    $('.tr-times').innerHTML = phase === 'race' && !me.done && !spectator ? `<div>LAP ${fmtT(now - me.lapStart)}</div>${me.last ? `<div>LAST ${fmtT(me.last)}</div>` : ''}${me.best ? `<div>BEST ${fmtT(me.best)}</div>` : ''}` : '';
     $('.tr-speed b').textContent = Math.round(Math.hypot(me.vx, me.vy) * 0.36);
     $('.tr-wrong').classList.toggle('hidden', !(me.wrong > 0.6 && phase === 'race'));
   }

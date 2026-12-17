@@ -9,6 +9,8 @@ export default {
   emoji: '🫧',
   blurb: 'Bounce around and bump your friends while you wait for everyone.',
   ready: true,
+  howto: 'Bump into your friends while everyone gets ready. Nothing to win, just warm up.',
+  controls: [['WASD / arrows', 'Move'], ['Drag', 'Move on a touch screen']],
   start({ room, root }) {
     root.innerHTML = `<p class="muted">Move with WASD / arrow keys, or drag on touch screens.</p>
       <canvas width="${W}" height="${H}"></canvas>`;
@@ -25,6 +27,7 @@ export default {
       cleanups.push(room.onHost((msg, from) => {
         if (msg.t === 'wu-in') inputs[from] = { dx: clamp(+msg.dx || 0, -1, 1), dy: clamp(+msg.dy || 0, -1, 1) };
         if (msg.t === 'left') { delete bodies[from]; delete inputs[from]; }
+        if (msg.t === 'away') delete inputs[from];
       }));
       const timer = setInterval(() => {
         for (const id of Object.keys(room.players)) if (!bodies[id]) bodies[id] = spawn();

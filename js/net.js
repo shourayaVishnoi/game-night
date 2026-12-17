@@ -239,7 +239,8 @@ export class Room {
         conn.send({ t: 'welcome', players: this.players, game: this.currentGame || null });
         this.broadcast({ t: 'players', players: this.players });
         this.broadcast({ t: 'sys', text: `${this.players[pid].name} ${back ? 'is back' : 'joined'}` });
-        if (back) for (const h of this.hostHandlers) h({ t: 'rejoin' }, pid);
+        // A player who came back, or a new player arriving mid-game, needs the game's current state.
+        if (back || this.currentGame) for (const h of this.hostHandlers) h({ t: 'rejoin', fresh: !back }, pid);
         return;
       }
       if (!pid || !this.players[pid] || this.conns.get(pid) !== conn) return;
@@ -258,6 +259,8 @@ export class Room {
     this.conns.delete(id);
     this.broadcast({ t: 'players', players: this.players });
     this._startAway(id);
+    // Let games forget held-down keys, so a dropped player doesn't keep running.
+    for (const h of this.hostHandlers) h({ t: 'away' }, id);
   }
   _startAway(id) {
     clearTimeout(this.awayTimers.get(id));

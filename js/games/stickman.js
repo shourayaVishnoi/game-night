@@ -13,9 +13,9 @@ export default {
   name: 'Stick Brawl',
   ready: true,
   minPlayers: 2,
-  start({ room, root, settings }) {
+  start({ room, root, settings, watching }) {
     const cleanups = [];
-    cleanups.push(runClient(room, root));
+    cleanups.push(runClient(room, root, watching));
     if (room.isHost) cleanups.push(runHost(room, settings));
     return { stop() { cleanups.forEach((f) => f && f()); root.innerHTML = ''; } };
   },
@@ -46,6 +46,7 @@ function runHost(room, settings) {
   const off = room.onHost((msg, from) => {
     if (msg.t === 'sb-again' && from === room.myId && phase === 'over') return begin();
     if (msg.t === 'left') { if (P[from]) { P[from].alive = false; } return; }
+    if (msg.t === 'away') { if (P[from]) P[from].inp = { mx: 0, jump: false, down: false, block: false }; return; }
     const p = P[from]; if (!p) return;
     if (msg.t === 'sb-in') p.inp = { mx: Math.max(-1, Math.min(1, +msg.mx || 0)), jump: !!msg.j, down: !!msg.d, block: !!msg.b };
     if (msg.t === 'sb-atk' && phase === 'fight' && p.alive && !p.atk && p.stun <= 0 && p.st !== 'block') {
@@ -163,7 +164,7 @@ function runHost(room, settings) {
 
 /* ============================ CLIENT ============================ */
 const VW = 1200, VH = 675, SC = VW / WW;
-function runClient(room, root) {
+function runClient(room, root, watching = () => {}) {
   root.innerHTML = `
   <div class="sb">
     <div class="arena-wrap sb-wrap">
@@ -314,6 +315,7 @@ function runClient(room, root) {
     if (msg.t !== 'sb-state') return;
     if (st && st.game !== msg.game) $('.hud-overlay').classList.add('hidden');
     prev = st && st.game === msg.game ? st : null; st = msg; recvAt = Date.now();
+    watching(!msg.pl.some((p) => p[0] === room.myId));
     for (const f of msg.fx) {
       const col = f.k === 'block' ? '#00f0ff' : f.k === 'heavy' ? '#ffb020' : '#ff2bd6';
       if (f.k === 'hit' || f.k === 'heavy' || f.k === 'block') {
