@@ -12,7 +12,7 @@ Live: https://game-night-xi.vercel.app
 - TURN relay: `api/turn.js` is a Vercel function that gives the browser relay credentials so players on mobile data or strict wifi can connect. Set either `METERED_DOMAIN` + `METERED_API_KEY` (metered.ca) or `CF_TURN_KEY_ID` + `CF_TURN_API_TOKEN` (Cloudflare Realtime TURN) in the Vercel project's environment variables. Without them the site uses direct connections only.
 - Game modules load only when a game starts (or is picked in the lobby). The lobby only loads small `*-data.js` files for picker options.
 - Installable app: `manifest.webmanifest` and `sw.js` (network first, cache only used offline).
-- Anyone who arrives mid-game watches it (a 👀 WATCHING badge shows), or drops straight in for the free-for-all games (Blast Arena, Brawl Ball, Neon Turf, Sketch Showdown, Archery). Racers who refresh come back where they were on the track.
+- Anyone who arrives mid-game watches it (a 👀 WATCHING badge shows), or drops straight in where the game allows it (for example Blast Arena and Brawl Ball). Racers who refresh come back where they were on the track.
 - When a game ends, everyone votes on what's next: rematch, one of three suggested games, or back to the lobby. The host can go with the leader at any time.
 - Computer players (`js/games/bots.js`, run by the host): a chess engine with three levels, Ludo and Snakes & Ladders bots, and a darts bot. A player alone in the room always gets a bot opponent in those games.
 - Brawl Ball and Ring Rumble have team picks and a health handicap; Ring Rumble has a tag-team mode.
