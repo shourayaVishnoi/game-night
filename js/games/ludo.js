@@ -54,9 +54,9 @@ export default {
   name: 'Neon Ludo',
   ready: true,
   minPlayers: 2,
-  start({ room, root, settings }) {
+  start({ room, root, settings, watching }) {
     const cleanups = [];
-    cleanups.push(runClient(room, root));
+    cleanups.push(runClient(room, root, watching));
     if (room.isHost) cleanups.push(runHost(room, settings));
     return { stop() { cleanups.forEach((f) => f && f()); root.innerHTML = ''; } };
   },
@@ -186,7 +186,7 @@ function boardSVG() {
 const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 const dieHTML = (n) => `<div class="lu-die-face">${Array.from({ length: 9 }, (_, i) => `<i class="${(PIPS[n] || []).includes(i) ? 'on' : ''}"></i>`).join('')}</div>`;
 
-function runClient(room, root) {
+function runClient(room, root, watching = () => {}) {
   root.innerHTML = `
   <div class="lu">
     <div class="lu-boardwrap"><div class="lu-board">${boardSVG()}<div class="lu-tokens"></div></div></div>
@@ -283,6 +283,7 @@ function runClient(room, root) {
     if (msg.t !== 'lu-state') return;
     const prev = st;
     st = msg.st; recvAt = Date.now();
+    watching(!st.seats.some((s) => s.id === room.myId));
     if (!prev || prev.game !== st.game) { shown = {}; animKey = ''; $('.lu-tokens').innerHTML = ''; $('.lu-over').classList.add('hidden'); }
     const rk = `${st.turn}:${st.roll}:${st.phase}`;
     if (st.roll && (st.phase === 'move' || st.phase === 'show') && rk !== prevRollKey) {

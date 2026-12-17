@@ -36,7 +36,10 @@ let activeGame = null;      // { id, instance }
 let startToken = 0;
 let pendingPick = null;     // game picked from the home page before the room exists
 let lobby = { selected: 'sketch', settings: { rounds: 5, time: 90, map: 'M' }, ready: {}, custom: [], customOnly: false, opts: {}, picks: {}, night: { wins: {}, names: {}, log: [] } };
-let seenResults = -1;   // -1 until the first lobby update, so joiners don't get old win toasts
+let seenResults = -1;
+// Small read-only status object the automated tests look at.
+const gn = (window.__gn = { game: null, gameMsgs: 0 });
+const ROOM_MSGS = new Set(['players', 'game', 'lobby', 'chat', 'sys', 'react', 'handover', 'vote']);   // -1 until the first lobby update, so joiners don't get old win toasts
 
 /* =================== SOUND TOGGLES =================== */
 function renderSound() {
@@ -202,6 +205,7 @@ function wireRoom() {
     pushLobby();
   };
   room.on((msg) => {
+    if (activeGame && !ROOM_MSGS.has(msg.t)) gn.gameMsgs++;
     if (msg.t === 'chat') { addChat(room.players[msg.from], msg.text); if (msg.from !== room.myId) play('chat'); }
     if (msg.t === 'react') showReaction(room.players[msg.from], msg.e);
     if (msg.t === 'sys') { addSys(msg.text); if (/ joined$| is back$/.test(msg.text)) play('join'); if (/ left$/.test(msg.text)) play('leave'); }
@@ -379,7 +383,7 @@ function renderGameOpts(sel) {
     return `<div class="opt-group">
       <div class="cw-head"><span class="field-label">${esc(g.label)}</span><span class="muted">${g.who === 'host' ? (room.isHost ? 'You pick' : 'Host picks') : 'Everyone picks their own'} · <b class="opt-cur">${esc(curName)}</b></span></div>
       <div class="opt-row">${g.choices.map((c) => `
-        <button class="opt${c.id === cur ? ' on' : ''}" data-g="${gi}" data-id="${esc(c.id)}" ${can ? '' : 'disabled'} title="${esc(c.sub || c.name)}">
+        <button class="opt${c.id === cur ? ' on' : ''}" data-g="${gi}" data-key="${esc(g.key)}" data-id="${esc(c.id)}" ${can ? '' : 'disabled'} title="${esc(c.sub || c.name)}">
           ${g.draw ? `<canvas width="${g.w * 2}" height="${g.h * 2}" style="width:${g.w}px;height:${g.h}px"></canvas>` : ''}
           <span>${esc(c.name)}</span>
         </button>`).join('')}</div>
@@ -486,7 +490,10 @@ async function startGame(id) {
   }
   if (token !== startToken) return;
   $('game-root').innerHTML = '';
-  activeGame = { id, instance: mod.start({ room, root: $('game-root'), players: room.players, settings: { ...lobby.settings, ...(lobby.opts || {}), picks: lobby.picks || {}, custom: lobby.custom || [], customOnly: !!lobby.customOnly } }) };
+  gn.game = id; gn.gameMsgs = 0;
+  activeGame = { id, instance: mod.start({ room, root: $('game-root'), players: room.players, settings: { ...lobby.settings, ...(lobby.opts || {}), picks: lobby.picks || {}, custom: lobby.custom || [], customOnly: !!lobby.customOnly },
+    // A game calls watching(true) when this player is only watching (arrived mid-game or the game is full).
+    watching: (on) => { if (token === startToken) $('watch-pill').classList.toggle('hidden', !on); } }) };
   room.release();
   if (id !== WARMUP.id) { playCounts[id] = (playCounts[id] || 0) + 1; try { localStorage.setItem('gn-plays', JSON.stringify(playCounts)); } catch {} }
   $('game-title').focus({ preventScroll: true });
@@ -495,6 +502,8 @@ function stopGame() {
   startToken++;
   if (room) room.release();
   if (activeGame) { activeGame.instance.stop(); activeGame = null; }
+  gn.game = null;
+  $('watch-pill').classList.add('hidden');
   $('game-area').classList.add('hidden');
   $('picker').classList.remove('hidden');
   document.body.classList.remove('in-game');

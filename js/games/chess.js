@@ -14,9 +14,9 @@ export default {
   name: 'Neon Chess',
   ready: true,
   minPlayers: 2,
-  start({ room, root, settings }) {
+  start({ room, root, settings, watching }) {
     const cleanups = [];
-    cleanups.push(runClient(room, root));
+    cleanups.push(runClient(room, root, watching));
     if (room.isHost) cleanups.push(runHost(room, settings));
     return { stop() { cleanups.forEach((f) => f && f()); root.innerHTML = ''; } };
   },
@@ -76,7 +76,7 @@ function runHost(room, settings) {
 }
 
 /* ============================ CLIENT ============================ */
-function runClient(room, root) {
+function runClient(room, root, watching = () => {}) {
   root.innerHTML = `
   <div class="chs">
     <div class="chs-boardwrap">
@@ -187,6 +187,7 @@ function runClient(room, root) {
     if (msg.t !== 'ch-state') return;
     st = msg; recvAt = Date.now();
     myColor = msg.seats.w === room.myId ? 'w' : msg.seats.b === room.myId ? 'b' : null;
+    watching(!myColor);
     if (msg.game !== lastGame) { lastGame = msg.game; flip = myColor === 'b'; sel = null; $('.chs-over').classList.add('hidden'); }
     render();
     if (msg.over) {

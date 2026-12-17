@@ -37,9 +37,9 @@ export default {
   name: 'Ring Rumble',
   ready: true,
   minPlayers: 2,
-  start({ room, root, settings }) {
+  start({ room, root, settings, watching }) {
     const cleanups = [];
-    cleanups.push(runClient(room, root));
+    cleanups.push(runClient(room, root, watching));
     if (room.isHost) cleanups.push(runHost(room, settings));
     return { stop() { cleanups.forEach((f) => f && f()); root.innerHTML = ''; } };
   },
@@ -239,6 +239,7 @@ function runHost(room, settings) {
   const off = room.onHost((msg, from) => {
     if (msg.t === 'rr-again' && from === room.myId && phase === 'over') return begin();
     if (msg.t === 'left') { const p = P[from]; if (p) { if (p.pin) breakPin(p, true); if (p.sub) breakSub(p); delete P[from]; } if (phase === 'fight' && Object.keys(P).length === 1) win(Object.keys(P)[0], 'forfeit'); return; }
+    if (msg.t === 'away') { if (P[from]) P[from].inp = { mx: 0, run: false }; return; }
     const p = P[from]; if (!p) return;
     if (msg.t === 'rr-in') p.inp = { mx: Math.max(-1, Math.min(1, +msg.mx || 0)), run: !!msg.r };
     if (msg.t === 'rr-act' && ['J', 'K', 'L', 'E', 'W', 'P'].includes(msg.a)) act(p, msg.a);
@@ -411,7 +412,7 @@ function runHost(room, settings) {
 
 /* ============================ CLIENT ============================ */
 const VW = 1200, VH = 652, SC = VW / RW;
-function runClient(room, root) {
+function runClient(room, root, watching = () => {}) {
   root.innerHTML = `
   <div class="rr">
     <div class="arena-wrap rr-wrap">
@@ -554,6 +555,7 @@ function runClient(room, root) {
     if (msg.t !== 'rr-state') return;
     if (st && st.game !== msg.game) $('.hud-overlay').classList.add('hidden');
     prev = st && st.game === msg.game ? st : null; st = msg; recvAt = Date.now();
+    watching(!msg.pl.some((p) => p[0] === room.myId));
     for (const f of msg.fx) {
       if (f.k === 'hit') { pops.push({ x: f.x, y: f.y, v: f.v, t: performance.now() }); for (let i = 0; i < 6; i++) sparks.push({ x: f.x, y: f.y, vx: (Math.random() - 0.5) * 500, vy: -Math.random() * 400, life: 0.35, col: '#fff' }); shake = Math.max(shake, 4); }
       if (f.k === 'slam') { shake = f.fin ? 22 : 12; flash = f.fin ? 1 : 0.4; for (let i = 0; i < (f.fin ? 40 : 16); i++) sparks.push({ x: f.x, y: MAT, vx: (Math.random() - 0.5) * 900, vy: -Math.random() * 600, life: 0.5, col: f.fin ? '#ffb020' : '#9a94c9' }); }

@@ -200,6 +200,8 @@ h1 { margin: 24px 0 16px; font: 900 clamp(40px, 5vw, 68px)/1.12 var(--display); 
 .game-area { display: flex; flex-direction: column; gap: 18px; }
 .game-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .game-head h2 { margin: 0; font: 900 26px var(--display); }
+.game-head h2 { margin-right: auto; }
+.watch-pill { font: 700 12px var(--ui); letter-spacing: .08em; color: var(--cyan); border: 1px solid var(--cyan); border-radius: 999px; padding: 4px 12px; background: rgba(0,240,255,.08); }
 #game-root .muted { margin: 0 0 10px; }
 #game-root canvas { width: 100%; height: auto; display: block; background: var(--bg); border: 1.5px solid var(--border); border-radius: 14px; touch-action: none; }
 

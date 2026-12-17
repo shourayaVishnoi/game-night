@@ -23,9 +23,9 @@ export default {
   name: 'Snakes & Ladders',
   ready: true,
   minPlayers: 2,
-  start({ room, root, settings }) {
+  start({ room, root, settings, watching }) {
     const cleanups = [];
-    cleanups.push(runClient(room, root, settings));
+    cleanups.push(runClient(room, root, settings, watching));
     if (room.isHost) cleanups.push(runHost(room, settings));
     return { stop() { cleanups.forEach((f) => f && f()); root.innerHTML = ''; } };
   },
@@ -134,7 +134,7 @@ function boardSVG(B) {
 const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 const dieHTML = (n) => `<div class="lu-die-face">${Array.from({ length: 9 }, (_, i) => `<i class="${(PIPS[n] || []).includes(i) ? 'on' : ''}"></i>`).join('')}</div>`;
 
-function runClient(room, root, settings) {
+function runClient(room, root, settings, watching = () => {}) {
   root.innerHTML = `
   <div class="lu sl">
     <div class="lu-boardwrap"><div class="lu-board sl-board"><div class="sl-art"></div><div class="lu-tokens"></div></div></div>
@@ -207,6 +207,7 @@ function runClient(room, root, settings) {
     if (msg.t !== 'sl-state') return;
     const prevLast = st && st.last && st.last.n;
     st = msg.st; recvAt = Date.now();
+    watching(!st.players.some((p) => p.id === room.myId));
     if (st.game !== lastGame) { lastGame = st.game; shown = {}; animKey = st.last ? `${st.last.n}` : ''; $('.lu-over').classList.add('hidden'); }
     if (st.last && st.last.n !== prevLast) {
       const die = $('.lu-die'); die.classList.remove('rolling'); void die.offsetWidth; die.classList.add('rolling');

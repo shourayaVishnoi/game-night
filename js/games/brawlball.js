@@ -81,6 +81,7 @@ function runHost(room, settings) {
   const off = room.onHost((msg, from) => {
     if (msg.t === 'bb-again' && from === room.myId && phase === 'over') return begin();
     if (msg.t === 'left') { if (P[from] && ball.carrier === from) ball.carrier = null; delete P[from]; return; }
+    if (msg.t === 'away') { if (P[from]) P[from].in = { mx: 0, my: 0, a: P[from].in.a }; return; }
     const p = P[from];
     if (!p) {
       if (room.players[from] && msg.t === 'bb-in') {

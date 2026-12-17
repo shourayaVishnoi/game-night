@@ -33,7 +33,7 @@ function runHost(room, settings) {
   const dur = (MATCH_SECS[settings?.time] || 300) * 1000;
   const picks = settings?.picks || {};
   const P = {};               // id -> { hp, alive, k, d, s:[x,y,z,yaw,pitch,slot,crouch], lastHit, respawnAt, streak }
-  let projs = [], pid = 0, endsAt = 0, over = false;
+  let projs = [], pid = 0, endsAt = 0, over = false, lastWinner = null;
   const loadouts = () => Object.fromEntries(Object.keys(room.players).map((id) => [id, loadoutOf(picks[id])]));
 
   const others = (id) => Object.entries(P).filter(([k, p]) => k !== id && p.alive && p.s).map(([, p]) => p.s);
@@ -65,18 +65,29 @@ function runHost(room, settings) {
   }
   function end(winner) {
     if (over) return;
-    over = true;
+    over = true; lastWinner = winner;
     room.result?.(winner ? [winner] : []);
     room.broadcast({ t: 'ba-over', winner, sc: scores() });
   }
   const scores = () => Object.fromEntries(Object.entries(P).map(([id, p]) => [id, [p.k, p.d]]));
 
+  // A player's game says hello when it has loaded: on a first join, after a refresh, or
+  // when arriving mid-match. New players spawn in; returning players get their body back.
+  function hello(from) {
+    if (!room.players[from]) return;
+    room.sendTo(from, { t: 'ba-setup', map: map.id, limit, dur, loadouts: loadouts() });
+    const p = P[from];
+    if (over) { room.sendTo(from, { t: 'ba-over', winner: lastWinner, sc: scores() }); return; }
+    if (!p) spawn(from);
+    else if (p.alive && p.s) room.sendTo(from, { t: 'ba-spawn', id: from, p: [p.s[0], p.s[1], p.s[2], p.s[3]], hp: Math.round(p.hp) });
+  }
   const off = room.onHost((msg, from) => {
+    if (msg.t === 'ba-hi') { hello(from); return; }
     if (msg.t === 'ba-again' && from === room.myId && over) { begin(); return; }
     if (msg.t === 'left') { delete P[from]; return; }
     if (over) return;
     const me = P[from];
-    if (!me) { if (room.players[from] && msg.t === 'ba-st') spawn(from); return; }
+    if (!me) return;
     if (msg.t === 'ba-st' && Array.isArray(msg.s) && me.alive) me.s = msg.s.slice(0, 7).map((v) => +v || 0);
     if (msg.t === 'ba-hit' && me.alive && P[msg.to]) {
       const w = WEAPONS[msg.w];
@@ -562,7 +573,7 @@ function runClient(room, root, settings) {
         setViewModel();
       }
       if (msg.t === 'ba-spawn' && msg.id === room.myId) {
-        Object.assign(me, { x: msg.p[0], y: msg.p[1], z: msg.p[2], yaw: msg.p[3], pitch: 0, vx: 0, vy: 0, vz: 0, alive: true, hp: HP, crouch: false, h: PHYS.H });
+        Object.assign(me, { x: msg.p[0], y: msg.p[1], z: msg.p[2], yaw: msg.p[3], pitch: 0, vx: 0, vy: 0, vz: 0, alive: true, hp: msg.hp || HP, crouch: false, h: PHYS.H });
         slot = 1; resetAmmo(); setViewModel(); killedBy = null; $('.ba3-dead').classList.add('hidden'); hud();
       }
       if (msg.t === 'ba-state') {
@@ -764,8 +775,8 @@ function runClient(room, root, settings) {
     if (window.__BADEBUG) window.__ba = { me, others, fire: () => fire(performance.now()), map: () => map };
     for (const m of queue.splice(0)) onMsg(m);
     raf = requestAnimationFrame(frame);
-    // Let joiners announce themselves so the host spawns them.
-    room.send({ t: 'ba-st', s: [0, 0, 0, 0, 0, 1, 0] });
+    // Say hello so the host spawns this player, or gives a returning player their body back.
+    room.send({ t: 'ba-hi' });
 
     return () => {
       cancelAnimationFrame(raf); handler = null;

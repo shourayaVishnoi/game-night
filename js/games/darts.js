@@ -26,9 +26,9 @@ export default {
   name: 'Neon Darts',
   ready: true,
   minPlayers: 2,
-  start({ room, root, settings }) {
+  start({ room, root, settings, watching }) {
     const cleanups = [];
-    cleanups.push(runClient(room, root));
+    cleanups.push(runClient(room, root, watching));
     if (room.isHost) cleanups.push(runHost(room, settings));
     return { stop() { cleanups.forEach((f) => f && f()); root.innerHTML = ''; } };
   },
@@ -135,7 +135,7 @@ function drawDart(c, x, y, color, t = 1) {
   c.fillStyle = '#ffffff'; c.beginPath(); c.arc(px, py, 2.2, 0, 7); c.fill();
 }
 
-function runClient(room, root) {
+function runClient(room, root, watching = () => {}) {
   root.innerHTML = `
   <div class="dt">
     <div class="dt-stage">
@@ -231,6 +231,7 @@ function runClient(room, root) {
     const prev = st && st.game === msg.st.game ? st : null;
     if (!prev) $('.dt-over').classList.add('hidden');
     st = msg.st;
+    watching(!st.players.some((p) => p.id === room.myId));
     if (!prev) for (const d of st.darts) thrownAt[d.n] = 0;
     render(prev);
     if (st.winner) {

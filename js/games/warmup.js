@@ -25,6 +25,7 @@ export default {
       cleanups.push(room.onHost((msg, from) => {
         if (msg.t === 'wu-in') inputs[from] = { dx: clamp(+msg.dx || 0, -1, 1), dy: clamp(+msg.dy || 0, -1, 1) };
         if (msg.t === 'left') { delete bodies[from]; delete inputs[from]; }
+        if (msg.t === 'away') delete inputs[from];
       }));
       const timer = setInterval(() => {
         for (const id of Object.keys(room.players)) if (!bodies[id]) bodies[id] = spawn();
