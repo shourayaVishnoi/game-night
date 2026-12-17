@@ -276,6 +276,16 @@ await test('how-to card shows for a new game and closes', async (ctx, open) => {
 });
 
 /* ---------------- computer players ---------------- */
+// Keep rolling (a 6 means roll again) until the computer player has had a turn.
+async function botTakesTurn(p, re) {
+  await p.waitForFunction(() => document.querySelector('.lu-players').textContent.includes('🤖'));
+  for (let k = 0; k < 20; k++) {
+    if (re.test(await p.textContent('.lu-log'))) return;
+    if (await p.isEnabled('.lu-roll')) await p.click('.lu-roll');
+    await sleep(800);
+  }
+  throw new Error('the computer never took a turn');
+}
 await test('bots: chess engine finds mate in one and stays fast', async () => {
   const { chessMove } = await import(BASE_FILE + 'js/games/bots.js');
   const { initial, apply, legalMoves, outcome } = await import(BASE_FILE + 'js/games/chess-rules.js');
@@ -291,8 +301,8 @@ await test('bots: chess engine finds mate in one and stays fast', async () => {
 });
 for (const [id, check] of [
   ['chess', (p) => p.waitForFunction(() => document.querySelector('.chs-side').textContent.includes('🤖'))],
-  ['ludo', async (p) => { await p.waitForFunction(() => document.querySelector('.lu-players').textContent.includes('🤖')); await p.click('.lu-roll'); await p.waitForFunction(() => /🤖 (rolled|got|knocked)/.test(document.querySelector('.lu-log').textContent), null, { timeout: 12000 }); }],
-  ['snakes', async (p) => { await p.waitForFunction(() => document.querySelector('.lu-players').textContent.includes('🤖')); await p.click('.lu-roll'); await p.waitForFunction(() => /🤖 rolled/.test(document.querySelector('.lu-log').textContent), null, { timeout: 12000 }); }],
+  ['ludo', (p) => botTakesTurn(p, /🤖 (rolled|got|knocked)/)],
+  ['snakes', (p) => botTakesTurn(p, /🤖 rolled/)],
   ['darts', (p) => p.waitForFunction(() => document.querySelector('#game-root').textContent.includes('🤖'))],
 ]) {
   await test(`bots: ${id} alone against the computer`, async (ctx, open) => {
