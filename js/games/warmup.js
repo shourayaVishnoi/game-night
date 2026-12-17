@@ -9,6 +9,8 @@ export default {
   emoji: '🫧',
   blurb: 'Bounce around and bump your friends while you wait for everyone.',
   ready: true,
+  howto: 'Bump into your friends while everyone gets ready. Nothing to win, just warm up.',
+  controls: [['WASD / arrows', 'Move'], ['Drag', 'Move on a touch screen']],
   start({ room, root }) {
     root.innerHTML = `<p class="muted">Move with WASD / arrow keys, or drag on touch screens.</p>
       <canvas width="${W}" height="${H}"></canvas>`;

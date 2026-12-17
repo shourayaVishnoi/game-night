@@ -47,7 +47,7 @@ const botCount = (max) => ({ key: 'bots', label: 'COMPUTER PLAYERS', def: '0', c
 export const GAMES = [
   card({
     load: () => import('./sketch.js'), minPlayers: 2,
-    id: 'sketch', group: 'party', name: 'Sketch Showdown', category: 'DRAW & GUESS', accent: 'magenta',
+    id: 'sketch', controls: [['Mouse / finger', 'Draw when it is your turn'], ['Tools', 'Colour, brush size, eraser, undo'], ['Chat box', 'Type your guesses']], group: 'party', name: 'Sketch Showdown', category: 'DRAW & GUESS', accent: 'magenta',
     art: 'linear-gradient(135deg, #ff2bd6 0%, #3a0f6b 71.4%)', icon: '/img/icons/sketch.svg',
     blurb: 'One player draws a secret word while everyone races to guess it in chat.',
     players: '2–10 players', mins: '8 min',
@@ -55,7 +55,7 @@ export const GAMES = [
   }),
   card({
     load: () => import('./turf.js'), minPlayers: 1,
-    id: 'turf', group: 'action', name: 'Neon Turf', category: 'TERRITORY CAPTURE', accent: 'lime',
+    id: 'turf', controls: [['WASD / arrows', 'Steer'], ['Swipe', 'Steer on a touch screen']], group: 'action', name: 'Neon Turf', category: 'TERRITORY CAPTURE', accent: 'lime',
     art: 'linear-gradient(135deg, #b6ff3b 0%, #0e4a3a 71.4%)', icon: '/img/icons/turf.svg',
     blurb: 'Trail light across the grid, loop back home and claim the biggest turf.',
     players: '2–8 players', mins: '5 min',
@@ -63,7 +63,7 @@ export const GAMES = [
   }),
   card({
     load: () => import('./racer.js'), minPlayers: 1,
-    id: 'racer', group: 'action', name: 'Turbo Rush', category: 'CAR RACING', accent: 'amber',
+    id: 'racer', controls: [['W / ↑', 'Accelerate'], ['S / ↓', 'Brake and reverse'], ['A D / ← →', 'Steer'], ['Space', 'Drift'], ['Touch', 'Hold the left or right side to steer']], group: 'action', name: 'Turbo Rush', category: 'CAR RACING', accent: 'amber',
     art: 'linear-gradient(135deg, #ffb020 0%, #5a1a3a 71.4%)', icon: '/img/icons/turbo.svg',
     blurb: 'Drift through neon tracks, grab boosts and cross the line first.',
     players: '2–6 players', mins: '4 min',
@@ -76,7 +76,7 @@ export const GAMES = [
   }),
   card({
     load: () => import('./blaster.js'), minPlayers: 2,
-    id: 'blaster', group: 'action', name: 'Blast Arena', category: 'FPS SHOOTER', accent: 'cyan',
+    id: 'blaster', controls: [['Click', 'Lock the mouse, then shoot'], ['WASD', 'Move'], ['Space', 'Jump'], ['Shift / C', 'Crouch'], ['Right click', 'Aim or scope'], ['R', 'Reload'], ['1 / 2', 'Swap gun'], ['G / Q', 'Throw'], ['Tab', 'Scores']], group: 'action', name: 'Blast Arena', category: 'FPS SHOOTER', accent: 'cyan',
     art: 'linear-gradient(135deg, #00f0ff 0%, #1b1d6b 71.4%)', icon: '/img/icons/blast.svg',
     blurb: 'First-person neon shootouts. Pick your guns and grenades, first to the kill limit wins.',
     players: '2–10 players', mins: '5 min',
@@ -96,7 +96,7 @@ export const GAMES = [
   }),
   card({
     load: () => import('./chess.js'), minPlayers: 1,
-    id: 'chess', group: 'board', name: 'Neon Chess', category: 'BOARD · 2 PLAYERS', accent: 'violet',
+    id: 'chess', controls: [['Click a piece', 'See its moves'], ['Click a square', 'Move there'], ['Buttons', 'Offer a draw or resign']], group: 'board', name: 'Neon Chess', category: 'BOARD · 2 PLAYERS', accent: 'violet',
     art: 'linear-gradient(135deg, #7b2cff 0%, #1b0f4a 71.4%)', icon: '/img/icons/chess.svg',
     blurb: 'Classic chess on a glowing board. Full rules, clocks, and everyone else can watch.',
     players: '1–2 players + spectators', mins: '10 min',
@@ -108,7 +108,7 @@ export const GAMES = [
   }),
   card({
     load: () => import('./ludo.js'), minPlayers: 1,
-    id: 'ludo', group: 'board', name: 'Neon Ludo', category: 'BOARD · 2–4 PLAYERS', accent: 'lime',
+    id: 'ludo', controls: [['ROLL / Space', 'Roll the die'], ['Click a token', 'Move it']], group: 'board', name: 'Neon Ludo', category: 'BOARD · 2–4 PLAYERS', accent: 'lime',
     art: 'linear-gradient(135deg, #b6ff3b 0%, #3a0f6b 71.4%)', icon: '/img/icons/ludo.svg',
     blurb: 'Roll, race your four tokens home and knock rivals back to base.',
     players: '1–4 players + bots', mins: '15 min',
@@ -117,7 +117,7 @@ export const GAMES = [
   }),
   card({
     load: () => import('./snakes.js'), minPlayers: 1,
-    id: 'snakes', group: 'board', name: 'Snakes & Ladders', category: 'BOARD · 2–6 PLAYERS', accent: 'amber',
+    id: 'snakes', controls: [['ROLL / Space', 'Roll the die']], group: 'board', name: 'Snakes & Ladders', category: 'BOARD · 2–6 PLAYERS', accent: 'amber',
     art: 'linear-gradient(135deg, #ffb020 0%, #0e4a3a 71.4%)', icon: '/img/icons/snakes.svg',
     blurb: 'Roll the dice, climb the ladders, dodge the snakes. First to 100 wins.',
     players: '1–6 players + bots', mins: '10 min',
@@ -129,7 +129,7 @@ export const GAMES = [
   }),
   card({
     load: () => import('./darts.js'), minPlayers: 1,
-    id: 'darts', group: 'sports', name: 'Neon Darts', category: 'DARTS · 2 PLAYERS', accent: 'magenta',
+    id: 'darts', controls: [['Mouse', 'Aim (hold still to steady)'], ['Click', 'Throw']], group: 'sports', name: 'Neon Darts', category: 'DARTS · 2 PLAYERS', accent: 'magenta',
     art: 'linear-gradient(135deg, #ff2bd6 0%, #0b3a5a 71.4%)', icon: '/img/icons/darts.svg',
     blurb: 'Steady your hand and hit the treble twenty. Classic 501 for two.',
     players: '1–2 players + spectators', mins: '8 min',
@@ -141,7 +141,7 @@ export const GAMES = [
   }),
   card({
     load: () => import('./archery.js'), minPlayers: 1,
-    id: 'archery', group: 'sports', isNew: true, name: 'Neon Archery', category: 'ARCHERY · 1–10 PLAYERS', accent: 'amber',
+    id: 'archery', controls: [['Hold the mouse', 'Draw the bow'], ['Release', 'Shoot']], group: 'sports', isNew: true, name: 'Neon Archery', category: 'ARCHERY · 1–10 PLAYERS', accent: 'amber',
     art: 'linear-gradient(135deg, #ffb020 0%, #3a0f6b 71.4%)', icon: '/img/icons/archery.svg',
     blurb: 'Draw, hold your breath, loose. Beat the wind for the gold.',
     players: '1–10 players', mins: '5 min',
@@ -150,7 +150,7 @@ export const GAMES = [
   }),
   card({
     load: () => import('./brawlball.js'), minPlayers: 2,
-    id: 'brawlball', group: 'sports', isNew: true, name: 'Brawl Ball', category: 'TEAM SPORT · 2–10 PLAYERS', accent: 'cyan',
+    id: 'brawlball', controls: [['WASD / arrows', 'Move'], ['Mouse', 'Aim'], ['Click', 'Attack, or kick the ball'], ['E / right click', 'Super'], ['Touch', 'Joystick and buttons']], group: 'sports', isNew: true, name: 'Brawl Ball', category: 'TEAM SPORT · 2–10 PLAYERS', accent: 'cyan',
     art: 'linear-gradient(135deg, #00f0ff 0%, #5a1a3a 71.4%)', icon: '/img/icons/brawlball.svg',
     blurb: 'Two teams, one ball. Blast your way through and score in the enemy goal.',
     players: '2–10 players', mins: '4 min',
@@ -163,7 +163,7 @@ export const GAMES = [
   }),
   card({
     load: () => import('./stickman.js'), minPlayers: 2,
-    id: 'stickman', group: 'action', isNew: true, name: 'Stick Brawl', category: 'FIGHTING · 2–4 PLAYERS', accent: 'magenta',
+    id: 'stickman', controls: [['A D / ← →', 'Move'], ['W / Space', 'Jump (again in the air)'], ['J / click', 'Light attack'], ['K / right click', 'Heavy attack'], ['L / Shift', 'Block'], ['Touch', 'Joystick and buttons']], group: 'action', isNew: true, name: 'Stick Brawl', category: 'FIGHTING · 2–4 PLAYERS', accent: 'magenta',
     art: 'linear-gradient(135deg, #ff2bd6 0%, #1b1d6b 71.4%)', icon: '/img/icons/stickman.svg',
     blurb: 'Stickmen, melee weapons, floating rooftops. Last one standing wins.',
     players: '2–4 players', mins: '5 min',
@@ -176,7 +176,7 @@ export const GAMES = [
   }),
   card({
     load: () => import('./wrestling.js'), minPlayers: 2,
-    id: 'wrestling', group: 'action', isNew: true, name: 'Ring Rumble', category: 'WRESTLING · 2–4 PLAYERS', accent: 'violet',
+    id: 'wrestling', controls: [['A D', 'Move'], ['J / K', 'Punch / kick'], ['L', 'Lock up, or submission on a downed rival'], ['E', 'Signature or finisher'], ['W', 'Climb a corner'], ['P', 'Pin'], ['Mash J', 'Kick out or escape'], ['Touch', 'Joystick and buttons']], group: 'action', isNew: true, name: 'Ring Rumble', category: 'WRESTLING · 2–4 PLAYERS', accent: 'violet',
     art: 'linear-gradient(135deg, #7b2cff 0%, #ff2bd6 55%, #1b1d6b 100%)', icon: '/img/icons/wrestling.svg',
     blurb: 'Strikes, grapples, high-flyers and finishers. Pin or make them tap.',
     players: '2–4 players', mins: '5 min',

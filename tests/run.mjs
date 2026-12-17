@@ -165,6 +165,57 @@ for (const id of GAMES) {
   });
 }
 
+/* ---------------- after a game: vote on what's next ---------------- */
+await test('vote: rematch after a game ends', async (ctx, open) => {
+  const a = await open('Ana'), b = await open('Ben');
+  const code = await createRoom(a);
+  await joinRoom(b, code);
+  await a.waitForFunction(() => document.querySelectorAll('#player-list .chip').length === 2);
+  await startGame(a, 'chess');
+  await inGame(a); await inGame(b);
+  await b.waitForSelector('#game-root .chs-pc');
+  await b.click('.chs-resign'); await sleep(200); await b.click('.chs-resign');
+  await step('vote bar shows', visible(a, '#next-bar'));
+  await visible(b, '#next-bar');
+  const before = await a.evaluate(() => window.__gn.gameMsgs);
+  await b.click('[data-vote="again"]'); await a.click('[data-vote="again"]');
+  await step('rematch starts', a.waitForFunction(() => document.querySelector('#next-bar').classList.contains('hidden') && window.__gn.game === 'chess', null, { timeout: 6000 }));
+  await step('new game, no result card', a.waitForFunction(() => document.querySelector('.chs-over').classList.contains('hidden'), null, { timeout: 6000 }));
+});
+await test('vote: host sends everyone to another game', async (ctx, open) => {
+  const a = await open('Ana'), b = await open('Ben');
+  const code = await createRoom(a);
+  await joinRoom(b, code);
+  await a.waitForFunction(() => document.querySelectorAll('#player-list .chip').length === 2);
+  await startGame(a, 'chess');
+  await inGame(a); await b.waitForSelector('#game-root .chs-pc');
+  await a.click('.chs-resign'); await sleep(200); await a.click('.chs-resign');
+  await visible(b, '#next-bar');
+  const pick = await b.getAttribute('.next-opt:nth-child(2)', 'data-vote');
+  await b.click(`[data-vote="${pick}"]`);
+  await a.waitForFunction((p) => document.querySelector('#vote-go').textContent.length > 8 && document.querySelector('[data-vote="' + p + '"] b').textContent === '1', pick);
+  await a.click('#vote-go');
+  await step('both move to the voted game', Promise.all([a, b].map((p) => p.waitForFunction((g) => window.__gn.game === g, pick, { timeout: 8000 }))));
+});
+
+/* ---------------- how to play card ---------------- */
+await test('how-to card shows for a new game and closes', async (ctx, open) => {
+  const a = await open('Ana');
+  await a.addInitScript(() => localStorage.removeItem('gn-howto-seen'));
+  await createRoom(a);
+  await startGame(a, 'ludo');
+  await step('card shows', visible(a, '#howto-card'));
+  const keys = await a.locator('#howto-card-keys dt').count();
+  if (keys < 1) throw new Error('no controls listed');
+  await a.click('#howto-close');
+  await step('card closes', a.waitForSelector('#howto-card', { state: 'hidden' }));
+  await a.click('#howto-open');
+  await step('card reopens', visible(a, '#howto-card'));
+  await sleep(400);
+  await a.keyboard.press('x');
+  await a.waitForSelector('#howto-card', { state: 'hidden' });
+});
+
 /* ---------------- computer players ---------------- */
 await test('bots: chess engine finds mate in one and stays fast', async () => {
   const { chessMove } = await import(BASE_FILE + 'js/games/bots.js');

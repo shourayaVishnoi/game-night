@@ -201,6 +201,26 @@ h1 { margin: 24px 0 16px; font: 900 clamp(40px, 5vw, 68px)/1.12 var(--display); 
 .game-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .game-head h2 { margin: 0; font: 900 26px var(--display); }
 .game-head h2 { margin-right: auto; }
+.game-stage { position: relative; }
+.howto-card { position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: rgba(7,6,26,.82); backdrop-filter: blur(3px); border-radius: 16px; padding: 16px; }
+.howto-inner { max-width: 560px; width: 100%; background: var(--panel); border: 1px solid var(--accent, var(--cyan)); box-shadow: 0 0 40px color-mix(in srgb, var(--accent, var(--cyan)) 35%, transparent); border-radius: 18px; padding: 24px 26px; max-height: 100%; overflow: auto; }
+.howto-inner h3 { font: 900 24px var(--display); margin: 4px 0 8px; color: var(--accent, var(--cyan)); }
+.howto-inner > p { margin: 0 0 14px; line-height: 1.5; }
+.howto-keys { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0 0 18px; }
+.howto-keys dt { font: 700 13px var(--ui); color: var(--text); background: var(--raised); border: 1px solid var(--border); border-radius: 8px; padding: 3px 10px; justify-self: start; white-space: nowrap; }
+.howto-keys dd { margin: 0; align-self: center; color: var(--muted); }
+.howto-hint { font-size: 12px; margin: 10px 0 0; }
+.next-bar { margin: 10px 0; padding: 12px 14px; border: 1px solid var(--lime); border-radius: 14px; background: linear-gradient(90deg, rgba(182,255,59,.10), rgba(0,240,255,.06)); }
+.next-head { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; margin-bottom: 8px; }
+.next-title { font: 900 15px var(--display); color: var(--lime); letter-spacing: .06em; }
+.next-opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.next-opt { display: inline-flex; align-items: center; gap: 8px; font: 700 14px var(--ui); color: var(--text); background: var(--raised); border: 1px solid var(--border); border-radius: 999px; padding: 7px 14px; cursor: pointer; }
+.next-opt:hover { border-color: var(--cyan); }
+.next-opt.mine { border-color: var(--lime); box-shadow: 0 0 12px rgba(182,255,59,.35); }
+.next-opt b { min-width: 20px; text-align: center; background: var(--bg); border-radius: 999px; padding: 0 6px; color: var(--lime); }
+.next-opt i { font-style: normal; display: inline-flex; gap: 2px; }
+.next-opt i span { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.next-go { margin-left: auto; }
 .watch-pill { font: 700 12px var(--ui); letter-spacing: .08em; color: var(--cyan); border: 1px solid var(--cyan); border-radius: 999px; padding: 4px 12px; background: rgba(0,240,255,.08); }
 #game-root .muted { margin: 0 0 10px; }
 #game-root canvas { width: 100%; height: auto; display: block; background: var(--bg); border: 1.5px solid var(--border); border-radius: 14px; touch-action: none; }

@@ -201,7 +201,8 @@ function wireRoom() {
       night.wins[id] = (night.wins[id] || 0) + 1;
       night.names[id] = room.players[id].name;
     }
-    night.log = [...night.log, { game: g.name, who: ids.map((id) => room.players[id].name) }].slice(-20);
+    night.log = [...night.log, { game: g.name, id: g.id, who: ids.map((id) => room.players[id].name), ids }].slice(-40);
+    openVote(g.id);
     pushLobby();
   };
   room.on((msg) => {
@@ -209,9 +210,12 @@ function wireRoom() {
     if (msg.t === 'chat') { addChat(room.players[msg.from], msg.text); if (msg.from !== room.myId) play('chat'); }
     if (msg.t === 'react') showReaction(room.players[msg.from], msg.e);
     if (msg.t === 'sys') { addSys(msg.text); if (/ joined$| is back$/.test(msg.text)) play('join'); if (/ left$/.test(msg.text)) play('leave'); }
-    if (msg.t === 'lobby') { lobby = msg.lobby; renderLobby(); checkResults(); }
+    if (msg.t === 'lobby') { lobby = msg.lobby; renderLobby(); checkResults(); renderVote(); }
     if (msg.t === 'handover') addSys(`${room.players[msg.to]?.name || 'Someone'} is taking over as host…`);
-    if (msg.t === 'game') { if (room.isHost) room.currentGame = msg.id; msg.id ? startGame(msg.id) : stopGame(); }
+    if (msg.t === 'game') {
+      if (room.isHost) { room.currentGame = msg.id; if (lobby.vote) { lobby.vote = null; clearTimeout(voteTimer); pushLobby(); } }
+      msg.id ? startGame(msg.id) : stopGame();
+    }
   });
   // Host-side lobby logic: players can ready up; only the host can pick games and settings.
   room.onHost((msg, from) => {
@@ -230,6 +234,10 @@ function wireRoom() {
     }
     if (msg.t === 'set' && fromHost && SETTINGS[msg.key] && SETTINGS[msg.key].includes(msg.val)) { lobby.settings[msg.key] = msg.val; pushLobby(); }
     if (msg.t === 'rejoin') pushLobby();
+    if (msg.t === 'vote' && lobby.vote && typeof msg.v === 'string' && lobby.vote.opts.includes(msg.v) && room.players[from]) {
+      lobby.vote.votes[from] = msg.v; pushLobby(); checkVote();
+    }
+    if (msg.t === 'vote-go' && fromHost && lobby.vote) goVote();
   });
 }
 function pushLobby() { if (room && room.isHost) room.broadcast({ t: 'lobby', lobby }); }
@@ -496,6 +504,8 @@ async function startGame(id) {
     watching: (on) => { if (token === startToken) $('watch-pill').classList.toggle('hidden', !on); } }) };
   room.release();
   if (id !== WARMUP.id) { playCounts[id] = (playCounts[id] || 0) + 1; try { localStorage.setItem('gn-plays', JSON.stringify(playCounts)); } catch {} }
+  showHowto(g);
+  renderVote();
   $('game-title').focus({ preventScroll: true });
 }
 function stopGame() {
@@ -504,6 +514,8 @@ function stopGame() {
   if (activeGame) { activeGame.instance.stop(); activeGame = null; }
   gn.game = null;
   $('watch-pill').classList.add('hidden');
+  $('howto-card').classList.add('hidden');
+  $('next-bar').classList.add('hidden');
   $('game-area').classList.add('hidden');
   $('picker').classList.remove('hidden');
   document.body.classList.remove('in-game');
@@ -561,6 +573,85 @@ function showReaction(p, e) {
   $('react-layer').appendChild(el);
   setTimeout(() => el.remove(), 2600);
 }
+
+
+/* =================== WHAT'S NEXT VOTE =================== */
+// When a game ends, everyone votes: rematch, one of three other games, or back to the lobby.
+// The host can go with the leading choice at any time; once everyone has voted it starts by itself.
+let voteTimer;
+const humansHere = () => Object.values(room.players).filter((p) => !p.away);
+function openVote(after) {
+  const n = Object.keys(room.players).length;
+  const others = GAMES.filter((g) => g.ready && g.id !== after && n >= (g.minPlayers || 1)).sort(() => Math.random() - 0.5).slice(0, 3);
+  lobby.vote = { after, opts: ['again', ...others.map((g) => g.id), 'lobby'], votes: {} };
+}
+function tally() {
+  const v = lobby.vote, count = Object.fromEntries(v.opts.map((o) => [o, 0]));
+  for (const [pid, o] of Object.entries(v.votes)) if (room.players[pid] && o in count) count[o]++;
+  return count;
+}
+function leader() {
+  const count = tally();
+  return lobby.vote.opts.reduce((best, o) => (count[o] > count[best] ? o : best), 'again');
+}
+function checkVote() {
+  clearTimeout(voteTimer);
+  if (!lobby.vote) return;
+  if (humansHere().every((p) => lobby.vote.votes[p.id])) voteTimer = setTimeout(goVote, 1500);
+}
+function goVote() {
+  if (!room.isHost || !lobby.vote) return;
+  clearTimeout(voteTimer);
+  const pick = leader(), after = lobby.vote.after;
+  lobby.vote = null;
+  if (pick === 'lobby') { pushLobby(); room.broadcast({ t: 'game', id: null }); return; }
+  const id = pick === 'again' ? after : pick;
+  lobby.selected = id; pushLobby();
+  room.broadcast({ t: 'game', id });
+}
+function renderVote() {
+  const v = lobby.vote, bar = $('next-bar');
+  const show = !!(v && activeGame && activeGame.id === v.after);
+  bar.classList.toggle('hidden', !show);
+  if (!show) return;
+  const count = tally(), mine = v.votes[room.myId];
+  const label = (o) => (o === 'again' ? '🔁 Rematch' : o === 'lobby' ? '🏠 Back to lobby' : gameById(o).name);
+  const dots = (o) => Object.entries(v.votes).filter(([pid, x]) => x === o && room.players[pid]).map(([pid]) => `<span style="background:${room.players[pid].color}" title="${esc(room.players[pid].name)}"></span>`).join('');
+  $('next-opts').innerHTML = v.opts.map((o) => `<button class="next-opt${mine === o ? ' mine' : ''}" data-vote="${o}" aria-pressed="${mine === o}">${esc(label(o))}<i>${dots(o)}</i><b>${count[o]}</b></button>`).join('')
+    + (room.isHost ? `<button class="btn primary sm next-go" id="vote-go">GO WITH ${esc(label(leader()).replace(/^\W+ /, '').toUpperCase())}</button>` : '');
+  const voted = Object.keys(v.votes).filter((id) => room.players[id]).length;
+  $('next-note').textContent = `${voted} of ${humansHere().length} voted${room.isHost ? ' · starts when everyone has voted' : ' · the host can start any time'}`;
+  $('next-opts').querySelectorAll('[data-vote]').forEach((b) => b.addEventListener('click', () => { play('click'); room.send({ t: 'vote', v: b.dataset.vote }); }));
+  const go = $('vote-go'); if (go) go.addEventListener('click', () => room.send({ t: 'vote-go' }));
+}
+
+/* =================== HOW TO PLAY CARD =================== */
+// Shown when a game starts, for the first two times someone plays it. "? How to play" reopens it.
+const ACCENT = { cyan: '#00f0ff', magenta: '#ff2bd6', lime: '#b6ff3b', amber: '#ffb020', violet: '#7b2cff' };
+const seenHowto = () => { try { return JSON.parse(localStorage.getItem('gn-howto-seen')) || {}; } catch { return {}; } };
+function showHowto(g, force) {
+  const seen = seenHowto();
+  if (!force && (seen.all || (seen[g.id] || 0) >= 2)) return;
+  if (!force) { seen[g.id] = (seen[g.id] || 0) + 1; try { localStorage.setItem('gn-howto-seen', JSON.stringify(seen)); } catch {} }
+  const card = $('howto-card');
+  card.style.setProperty('--accent', ACCENT[g.accent] || ACCENT.cyan);
+  $('howto-card-title').textContent = g.name;
+  $('howto-card-text').textContent = g.howto || '';
+  $('howto-card-keys').innerHTML = (g.controls || []).map(([k, a]) => `<dt>${esc(k)}</dt><dd>${esc(a)}</dd>`).join('');
+  card.classList.remove('hidden');
+  $('howto-close').focus({ preventScroll: true });
+  howtoAt = Date.now();
+}
+let howtoAt = 0;
+window.addEventListener('keydown', (e) => { if (Date.now() - howtoAt > 250) hideHowto(e); }, true);
+function hideHowto(e) {
+  const card = $('howto-card');
+  if (card.classList.contains('hidden')) return;
+  card.classList.add('hidden');
+  if (e && e.type === 'keydown') { e.preventDefault(); e.stopPropagation(); }
+}
+$('howto-card').addEventListener('click', () => hideHowto());
+$('howto-open').addEventListener('click', () => { const g = gameById(activeGame && activeGame.id); if (g) showHowto(g, true); });
 
 /* =================== TOAST =================== */
 let toastTimer;
